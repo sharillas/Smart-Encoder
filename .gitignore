@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# PyInstaller
+build/
+dist/
+*.spec
+
+# Inno Setup
+installer_output/
+
+# Dependencias locais empacotadas (binarios grandes)
+deps/
+
+# OS / editores
+Thumbs.db
+desktop.ini
+.DS_Store
+.idea/
+.vscode/

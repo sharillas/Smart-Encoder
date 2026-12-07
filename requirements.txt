@@ -1,0 +1,14 @@
+# Smart Encoder - dependencias de runtime e de build
+#
+# Runtime:
+tkinterdnd2>=0.4.2        # drag-and-drop de ficheiros/pastas
+
+# Build de assets (SVG -> ICO/PNG). svglib+reportlab e puro Python
+# (recomendado em Windows). cairosvg e opcional e precisa das libs Cairo.
+pillow>=10.0.0
+svglib>=1.5.1
+reportlab>=4.0.0
+# cairosvg>=2.7.0         # alternativa (requer Cairo instalado no sistema)
+
+# Empacotamento:
+pyinstaller>=6.0.0
