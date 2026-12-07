@@ -17,6 +17,14 @@ Para cada vídeo de entrada são gerados:
 
 ---
 
+## Capturas de ecrã
+
+| Conversão | Instalador de Dependências |
+|-----------|----------------------------|
+| ![Separador Conversão](assets/screenshots/01_conversao.png) | ![Separador Instalador de Dependências](assets/screenshots/02_dependencias.png) |
+
+---
+
 ## Estrutura do projeto
 
 ```
