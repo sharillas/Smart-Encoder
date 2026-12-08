@@ -88,7 +88,7 @@ void JobRunner::startVideo()
     }
 
     QStringList args = {"-y", "-i", m_input, "-an",
-                        "-c:v", "prores_ks", "-profile:v", "3",
+                        "-c:v", "prores_aw", "-profile:v", "3",
                         "-pix_fmt", "yuv422p10le",
                         "-progress", "pipe:1", "-nostats", m_mov};
     beginProcess(args, 50, 50);

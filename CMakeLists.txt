@@ -17,28 +17,36 @@ qt_standard_project_setup()
 set(SE_SOURCES
     src/main.cpp
     src/MainWindow.cpp
+    src/WinDark.cpp
     src/core/Settings.cpp
     src/core/Tools.cpp
     src/core/Probe.cpp
     src/core/JobRunner.cpp
     src/core/Queue.cpp
+    src/ui/ProgressDelegate.cpp
     resources/resources.qrc
 )
 
 set(SE_HEADERS
     src/MainWindow.h
+    src/WinDark.h
     src/core/Settings.h
     src/core/Tools.h
     src/core/Probe.h
     src/core/Job.h
     src/core/JobRunner.h
     src/core/Queue.h
+    src/ui/ProgressDelegate.h
 )
 
 qt_add_executable(SmartEncoder WIN32 ${SE_SOURCES} ${SE_HEADERS})
 
 target_include_directories(SmartEncoder PRIVATE src src/core)
 target_link_libraries(SmartEncoder PRIVATE Qt6::Widgets)
+
+if(WIN32)
+    target_link_libraries(SmartEncoder PRIVATE dwmapi)
+endif()
 
 set_target_properties(SmartEncoder PROPERTIES
     OUTPUT_NAME "SmartEncoder"

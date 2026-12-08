@@ -2,6 +2,8 @@
 #include <QApplication>
 #include <QFile>
 #include <QFont>
+#include <QStringList>
+#include <QTimer>
 
 #include "MainWindow.h"
 
@@ -22,7 +24,24 @@ int main(int argc, char *argv[])
         qss.close();
     }
 
+    // Argumentos: ficheiros/pastas a adicionar; --run inicia a conversao.
+    QStringList files;
+    bool run = false;
+    const QStringList args = app.arguments();
+    for (int i = 1; i < args.size(); ++i) {
+        if (args.at(i) == QStringLiteral("--run"))
+            run = true;
+        else
+            files << args.at(i);
+    }
+
     MainWindow window;
     window.show();
+
+    if (!files.isEmpty())
+        window.enqueue(files);
+    if (run)
+        QTimer::singleShot(600, &window, [&window] { window.requestStart(); });
+
     return app.exec();
 }

@@ -1,18 +1,57 @@
 #include "MainWindow.h"
 
+#include <QComboBox>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QFrame>
+#include <QGridLayout>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMimeData>
+#include <QPlainTextEdit>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QShowEvent>
+#include <QSlider>
+#include <QSplitter>
 #include <QStatusBar>
+#include <QStyle>
+#include <QTableView>
+#include <QUrl>
 #include <QVBoxLayout>
-#include <QWidget>
+
+#include "WinDark.h"
+#include "core/Queue.h"
+#include "core/Settings.h"
+#include "core/Tools.h"
+#include "ui/ProgressDelegate.h"
+
+namespace {
+QLabel *sectionLabel(const QString &text)
+{
+    auto *l = new QLabel(text);
+    l->setProperty("role", "label");
+    return l;
+}
+void setProp(QWidget *w, const char *name, const char *value)
+{
+    w->setProperty(name, value);
+}
+}
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
     setWindowTitle(QStringLiteral("Smart Encoder"));
-    resize(1120, 720);
-    setMinimumSize(920, 600);
+    resize(1180, 760);
+    setMinimumSize(1000, 660);
+    setAcceptDrops(true);
+
+    m_queue = new Queue(this);
 
     auto *central = new QWidget(this);
     auto *root = new QVBoxLayout(central);
@@ -21,27 +60,69 @@ MainWindow::MainWindow(QWidget *parent)
 
     root->addWidget(buildHeader());
 
-    auto *placeholder = new QLabel(
-        QStringLiteral("GUI em construcao - Fase 0 (esqueleto + tema)"));
-    placeholder->setObjectName(QStringLiteral("placeholder"));
-    placeholder->setAlignment(Qt::AlignCenter);
-    root->addWidget(placeholder, 1);
+    auto *bodyWrap = new QWidget;
+    auto *bodyLay = new QVBoxLayout(bodyWrap);
+    bodyLay->setContentsMargins(16, 16, 16, 12);
+    bodyLay->setSpacing(12);
 
+    auto *split = new QSplitter(Qt::Horizontal);
+    split->addWidget(buildQueuePanel());
+    split->addWidget(buildSettingsPanel());
+    split->setStretchFactor(0, 1);
+    split->setStretchFactor(1, 0);
+    split->setSizes({760, 380});
+    bodyLay->addWidget(split, 1);
+
+    bodyLay->addWidget(buildActionsBar());
+    bodyLay->addWidget(buildLogPanel());
+
+    root->addWidget(bodyWrap, 1);
     setCentralWidget(central);
     statusBar()->showMessage(QStringLiteral("Pronto."));
+
+    loadSettings();
+    refreshFfmpegStatus();
+    refreshCount();
+
+    // Sinais da fila.
+    connect(m_queue, &Queue::logLine, this, [this](const QString &l) {
+        m_log->appendPlainText(l);
+    });
+    connect(m_queue, &Queue::runningChanged, this, &MainWindow::setRunning);
+    connect(m_queue, &Queue::overallProgress, this, [this](int done, int total) {
+        m_overall->setMaximum(qMax(total, 1));
+        m_overall->setValue(done);
+        statusBar()->showMessage(QStringLiteral("A processar %1/%2").arg(done).arg(total));
+    });
+    connect(m_queue, &Queue::queueFinished, this, [this](int ok, int total) {
+        m_overall->setValue(m_overall->maximum());
+        statusBar()->showMessage(QStringLiteral("Concluido: %1/%2 com sucesso.").arg(ok).arg(total));
+        m_log->appendPlainText(QStringLiteral("== Concluido: %1/%2 ==").arg(ok).arg(total));
+    });
+    connect(m_queue, &QAbstractItemModel::rowsInserted, this, &MainWindow::refreshCount);
+    connect(m_queue, &QAbstractItemModel::rowsRemoved, this, &MainWindow::refreshCount);
+    connect(m_queue, &QAbstractItemModel::modelReset, this, &MainWindow::refreshCount);
+}
+
+void MainWindow::showEvent(QShowEvent *e)
+{
+    QMainWindow::showEvent(e);
+    static bool once = false;
+    if (!once) {
+        once = true;
+        enableDarkTitleBar(winId());
+    }
 }
 
 QWidget *MainWindow::buildHeader()
 {
     auto *header = new QFrame;
     header->setObjectName(QStringLiteral("header"));
-
     auto *lay = new QHBoxLayout(header);
     lay->setContentsMargins(18, 14, 18, 14);
     lay->setSpacing(14);
 
-    auto *wordmark = new QLabel(
-        QStringLiteral("SMART<span style='color:#2dd4bf'>ENCODER</span>"));
+    auto *wordmark = new QLabel(QStringLiteral("SMART<span style='color:#2dd4bf'>ENCODER</span>"));
     wordmark->setObjectName(QStringLiteral("wordmark"));
     wordmark->setTextFormat(Qt::RichText);
 
@@ -51,6 +132,342 @@ QWidget *MainWindow::buildHeader()
     lay->addWidget(wordmark);
     lay->addWidget(sub);
     lay->addStretch(1);
-
     return header;
+}
+
+QWidget *MainWindow::buildQueuePanel()
+{
+    auto *wrap = new QWidget;
+    auto *lay = new QVBoxLayout(wrap);
+    lay->setContentsMargins(0, 0, 0, 0);
+    lay->setSpacing(10);
+
+    auto *bar = new QHBoxLayout;
+    bar->setSpacing(8);
+    m_addBtn = new QPushButton(QStringLiteral("+  VIDEOS"));
+    setProp(m_addBtn, "primary", "true");
+    m_folderBtn = new QPushButton(QStringLiteral("PASTA"));
+    m_clearBtn = new QPushButton(QStringLiteral("LIMPAR"));
+    setProp(m_clearBtn, "danger", "true");
+    m_countLabel = new QLabel(QStringLiteral("0 ficheiros"));
+    m_countLabel->setProperty("role", "dim");
+    bar->addWidget(m_addBtn);
+    bar->addWidget(m_folderBtn);
+    bar->addWidget(m_clearBtn);
+    bar->addStretch(1);
+    bar->addWidget(m_countLabel);
+    lay->addLayout(bar);
+
+    m_table = new QTableView;
+    m_table->setModel(m_queue);
+    m_table->setItemDelegateForColumn(Queue::ColProgress, new ProgressDelegate(this));
+    m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_table->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_table->setAlternatingRowColors(true);
+    m_table->setShowGrid(false);
+    m_table->verticalHeader()->setVisible(false);
+    m_table->verticalHeader()->setDefaultSectionSize(34);
+    m_table->horizontalHeader()->setHighlightSections(false);
+    m_table->horizontalHeader()->setSectionResizeMode(Queue::ColName, QHeaderView::Stretch);
+    m_table->horizontalHeader()->setSectionResizeMode(Queue::ColState, QHeaderView::Fixed);
+    m_table->horizontalHeader()->setSectionResizeMode(Queue::ColProgress, QHeaderView::Fixed);
+    m_table->setColumnWidth(Queue::ColState, 130);
+    m_table->setColumnWidth(Queue::ColProgress, 190);
+    lay->addWidget(m_table, 1);
+
+    auto *hint = new QLabel(QStringLiteral("Arrasta videos ou pastas para aqui"));
+    hint->setProperty("role", "dim");
+    lay->addWidget(hint);
+
+    connect(m_addBtn, &QPushButton::clicked, this, [this] {
+        QString exts;
+        for (const QString &e : Tools::videoExtensions())
+            exts += "*" + e + " ";
+        const QString dir = Settings::instance().lastInputDir();
+        const QStringList files = QFileDialog::getOpenFileNames(
+            this, QStringLiteral("Adicionar videos"), dir,
+            QStringLiteral("Videos (%1);;Todos (*.*)").arg(exts.trimmed()));
+        if (!files.isEmpty()) {
+            Settings::instance().setLastInputDir(QFileInfo(files.first()).absolutePath());
+            addPaths(files);
+        }
+    });
+    connect(m_folderBtn, &QPushButton::clicked, this, [this] {
+        const QString dir = QFileDialog::getExistingDirectory(
+            this, QStringLiteral("Adicionar pasta"), Settings::instance().lastInputDir());
+        if (!dir.isEmpty()) {
+            Settings::instance().setLastInputDir(dir);
+            addPaths({dir});
+        }
+    });
+    connect(m_clearBtn, &QPushButton::clicked, this, [this] { m_queue->clearAll(); });
+
+    return wrap;
+}
+
+QWidget *MainWindow::buildSettingsPanel()
+{
+    auto *panel = new QFrame;
+    panel->setObjectName(QStringLiteral("panel"));
+    panel->setMinimumWidth(360);
+    auto *lay = new QVBoxLayout(panel);
+    lay->setContentsMargins(16, 16, 16, 16);
+    lay->setSpacing(10);
+
+    // --- Saida ---
+    lay->addWidget(sectionLabel(QStringLiteral("SAIDA")));
+    auto *outRow = new QHBoxLayout;
+    m_outEdit = new QLineEdit;
+    m_outEdit->setPlaceholderText(QStringLiteral("Pasta de saida (criada automaticamente)"));
+    auto *outBtn = new QPushButton(QStringLiteral("ESCOLHER"));
+    outRow->addWidget(m_outEdit, 1);
+    outRow->addWidget(outBtn);
+    lay->addLayout(outRow);
+
+    // --- Audio ---
+    lay->addSpacing(6);
+    lay->addWidget(sectionLabel(QStringLiteral("AUDIO")));
+    auto *grid = new QGridLayout;
+    grid->setHorizontalSpacing(10);
+    grid->setVerticalSpacing(8);
+    grid->addWidget(new QLabel(QStringLiteral("Sample Rate")), 0, 0);
+    m_srCombo = new QComboBox;
+    m_srCombo->addItems({"48000", "44100", "96000"});
+    grid->addWidget(m_srCombo, 0, 1);
+    grid->addWidget(new QLabel(QStringLiteral("Bit Depth")), 1, 0);
+    m_bdCombo = new QComboBox;
+    m_bdCombo->addItem(QStringLiteral("16-bit (pcm_s16le)"), "pcm_s16le");
+    m_bdCombo->addItem(QStringLiteral("24-bit (pcm_s24le)"), "pcm_s24le");
+    m_bdCombo->addItem(QStringLiteral("32-bit (pcm_s32le)"), "pcm_s32le");
+    grid->addWidget(m_bdCombo, 1, 1);
+    grid->setColumnStretch(1, 1);
+    lay->addLayout(grid);
+
+    // --- NotchLC ---
+    lay->addSpacing(6);
+    lay->addWidget(sectionLabel(QStringLiteral("NOTCHLC")));
+    m_ffmpegStatus = new QLabel;
+    lay->addWidget(m_ffmpegStatus);
+
+    lay->addWidget(new QLabel(QStringLiteral("NotchLC Processor (APT)")));
+    auto *notchRow = new QHBoxLayout;
+    m_notchEdit = new QLineEdit;
+    m_notchEdit->setPlaceholderText(QStringLiteral("NotchLCProcessor.exe (opcional)"));
+    auto *notchBtn = new QPushButton(QStringLiteral("PROCURAR"));
+    notchRow->addWidget(m_notchEdit, 1);
+    notchRow->addWidget(notchBtn);
+    lay->addLayout(notchRow);
+
+    auto *qRow = new QHBoxLayout;
+    qRow->addWidget(new QLabel(QStringLiteral("Qualidade")));
+    m_qualSlider = new QSlider(Qt::Horizontal);
+    m_qualSlider->setRange(0, 1000);
+    m_qualVal = new QLabel(QStringLiteral("500"));
+    m_qualVal->setProperty("role", "muted");
+    m_qualVal->setMinimumWidth(36);
+    qRow->addWidget(m_qualSlider, 1);
+    qRow->addWidget(m_qualVal);
+    lay->addLayout(qRow);
+
+    auto *hint = new QLabel(QStringLiteral(
+        "Sem NotchLC Processor, o video sai em fallback de alta qualidade "
+        "(ProRes), sempre sem audio. O audio vai sempre para um .wav separado."));
+    hint->setProperty("role", "dim");
+    hint->setWordWrap(true);
+    lay->addWidget(hint);
+
+    lay->addStretch(1);
+
+    // Ligacoes.
+    connect(outBtn, &QPushButton::clicked, this, &MainWindow::chooseOutput);
+    connect(notchBtn, &QPushButton::clicked, this, &MainWindow::chooseNotch);
+    connect(m_qualSlider, &QSlider::valueChanged, this, [this](int v) {
+        m_qualVal->setText(QString::number(v));
+        Settings::instance().setNotchQuality(v);
+    });
+    connect(m_srCombo, &QComboBox::currentTextChanged, this,
+            [](const QString &v) { Settings::instance().setSampleRate(v); });
+    connect(m_bdCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this](int) { Settings::instance().setBitDepth(m_bdCombo->currentData().toString()); });
+    connect(m_outEdit, &QLineEdit::editingFinished, this,
+            [this] { Settings::instance().setOutputDir(m_outEdit->text()); });
+    connect(m_notchEdit, &QLineEdit::editingFinished, this, [this] {
+        Settings::instance().setNotchProcessor(m_notchEdit->text());
+    });
+
+    return panel;
+}
+
+QWidget *MainWindow::buildActionsBar()
+{
+    auto *wrap = new QWidget;
+    auto *lay = new QHBoxLayout(wrap);
+    lay->setContentsMargins(0, 0, 0, 0);
+    lay->setSpacing(10);
+
+    m_overall = new QProgressBar;
+    m_overall->setMaximum(1);
+    m_overall->setValue(0);
+    m_overall->setTextVisible(false);
+    lay->addWidget(m_overall, 1);
+
+    m_cancelBtn = new QPushButton(QStringLiteral("CANCELAR"));
+    setProp(m_cancelBtn, "danger", "true");
+    m_cancelBtn->setEnabled(false);
+    m_convertBtn = new QPushButton(QStringLiteral("CONVERTER"));
+    setProp(m_convertBtn, "primary", "true");
+    m_convertBtn->setMinimumWidth(160);
+    lay->addWidget(m_cancelBtn);
+    lay->addWidget(m_convertBtn);
+
+    connect(m_convertBtn, &QPushButton::clicked, this, &MainWindow::startConvert);
+    connect(m_cancelBtn, &QPushButton::clicked, this, &MainWindow::cancelConvert);
+    return wrap;
+}
+
+QWidget *MainWindow::buildLogPanel()
+{
+    m_log = new QPlainTextEdit;
+    m_log->setObjectName(QStringLiteral("log"));
+    m_log->setReadOnly(true);
+    m_log->setMaximumHeight(170);
+    m_log->setMinimumHeight(110);
+    return m_log;
+}
+
+void MainWindow::loadSettings()
+{
+    const Settings &c = Settings::instance();
+    m_outEdit->setText(c.outputDir());
+    m_srCombo->setCurrentText(c.sampleRate());
+    int bdi = m_bdCombo->findData(c.bitDepth());
+    m_bdCombo->setCurrentIndex(bdi >= 0 ? bdi : 1);
+    m_notchEdit->setText(c.notchProcessor());
+    m_qualSlider->setValue(c.notchQuality());
+    m_qualVal->setText(QString::number(c.notchQuality()));
+}
+
+void MainWindow::refreshFfmpegStatus()
+{
+    const QString ff = Tools::resolve("ffmpeg", Settings::instance().ffmpegPath());
+    if (!ff.isEmpty()) {
+        m_ffmpegStatus->setText(QStringLiteral("✔  FFmpeg detetado"));
+        m_ffmpegStatus->setProperty("role", "ok");
+    } else {
+        m_ffmpegStatus->setText(QStringLiteral("✖  FFmpeg nao encontrado"));
+        m_ffmpegStatus->setProperty("role", "danger");
+    }
+    m_ffmpegStatus->style()->unpolish(m_ffmpegStatus);
+    m_ffmpegStatus->style()->polish(m_ffmpegStatus);
+}
+
+void MainWindow::refreshCount()
+{
+    const int n = m_queue->count();
+    m_countLabel->setText(QStringLiteral("%1 ficheiro%2").arg(n).arg(n == 1 ? "" : "s"));
+}
+
+void MainWindow::enqueue(const QStringList &paths)
+{
+    addPaths(paths);
+}
+
+void MainWindow::requestStart()
+{
+    startConvert();
+}
+
+void MainWindow::addPaths(const QStringList &paths)
+{
+    int added = 0;
+    for (const QString &p : paths)
+        added += m_queue->addPath(p);
+    refreshCount();
+    if (added > 0)
+        statusBar()->showMessage(QStringLiteral("Adicionados %1 ficheiro(s).").arg(added));
+}
+
+void MainWindow::chooseOutput()
+{
+    const QString dir = QFileDialog::getExistingDirectory(
+        this, QStringLiteral("Pasta de saida"), m_outEdit->text());
+    if (!dir.isEmpty()) {
+        m_outEdit->setText(dir);
+        Settings::instance().setOutputDir(dir);
+    }
+}
+
+void MainWindow::chooseNotch()
+{
+    const QString f = QFileDialog::getOpenFileName(
+        this, QStringLiteral("NotchLC Processor (APT)"), QString(),
+        QStringLiteral("Executaveis (*.exe);;Todos (*.*)"));
+    if (!f.isEmpty()) {
+        m_notchEdit->setText(f);
+        Settings::instance().setNotchProcessor(f);
+    }
+}
+
+void MainWindow::startConvert()
+{
+    if (m_queue->count() == 0) {
+        m_log->appendPlainText(QStringLiteral("! Lista vazia. Adiciona ficheiros primeiro."));
+        return;
+    }
+    if (Tools::resolve("ffmpeg", Settings::instance().ffmpegPath()).isEmpty()) {
+        m_log->appendPlainText(QStringLiteral("! FFmpeg nao encontrado. Instala-o ou coloca-o em deps\\."));
+        return;
+    }
+    QString out = m_outEdit->text().trimmed();
+    if (out.isEmpty()) {
+        // Default: ao lado do primeiro input.
+        const QString first = m_queue->index(0, 0).data(Queue::PathRole).toString();
+        out = QFileInfo(first).absolutePath() + "/SmartEncoder_out";
+        m_outEdit->setText(out);
+    }
+    Settings::instance().setOutputDir(out);
+    Settings::instance().setSampleRate(m_srCombo->currentText());
+    Settings::instance().setBitDepth(m_bdCombo->currentData().toString());
+    Settings::instance().setNotchProcessor(m_notchEdit->text());
+    Settings::instance().setNotchQuality(m_qualSlider->value());
+
+    m_log->clear();
+    m_log->appendPlainText(QStringLiteral("== Inicio: %1 ficheiro(s) ==").arg(m_queue->count()));
+    m_queue->start(out);
+}
+
+void MainWindow::cancelConvert()
+{
+    m_cancelBtn->setEnabled(false);
+    m_log->appendPlainText(QStringLiteral("! A cancelar..."));
+    m_queue->cancel();
+}
+
+void MainWindow::setRunning(bool running)
+{
+    m_convertBtn->setEnabled(!running);
+    m_cancelBtn->setEnabled(running);
+    m_addBtn->setEnabled(!running);
+    m_folderBtn->setEnabled(!running);
+    m_clearBtn->setEnabled(!running);
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent *e)
+{
+    if (e->mimeData()->hasUrls())
+        e->acceptProposedAction();
+}
+
+void MainWindow::dropEvent(QDropEvent *e)
+{
+    QStringList paths;
+    const auto urls = e->mimeData()->urls();
+    for (const QUrl &u : urls) {
+        const QString local = u.toLocalFile();
+        if (!local.isEmpty())
+            paths << local;
+    }
+    if (!paths.isEmpty())
+        addPaths(paths);
 }
