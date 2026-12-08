@@ -33,6 +33,7 @@ private:
     void startNotchVideo();            // pipeline NotchLC nativo (VfW)
     void startNotchRemux();            // AVI NotchLC -> .mov (-c copy)
     void cleanupNotch();
+    void startTiffSequence();          // exporta video -> pasta de .tiff numerados
     void beginProcess(const QStringList &args, int basePct, int spanPct);
     void handleStdout();
     void handleStderr();

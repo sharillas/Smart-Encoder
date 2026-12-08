@@ -123,6 +123,11 @@ void JobRunner::startVideo()
         startNotchVideo();
         return;
     }
+    // Sequencia TIFF: saida e uma pasta de frames .tiff numerados.
+    if (m_effCodec == QLatin1String("tiff_seq")) {
+        startTiffSequence();
+        return;
+    }
 
     m_step = Step::Video;
     emit log(QStringLiteral("   video -> %1%2")
@@ -151,6 +156,26 @@ void JobRunner::startVideo()
     args += {"-progress", "pipe:1", "-nostats", m_mov};
 
     // Sem passo de audio separado -> o video ocupa toda a barra (0-100).
+    beginProcess(args, m_separateAudio ? 50 : 0, m_separateAudio ? 50 : 100);
+}
+
+void JobRunner::startTiffSequence()
+{
+    m_step = Step::Video;
+    // m_mov ja foi definido como <outDir>/<base>_tiff (sufixo "tiff", sem extensao):
+    // usamo-lo como pasta da sequencia.
+    const QString seqDir = m_mov;
+    QDir().mkpath(seqDir);
+    const QString pattern = QDir(seqDir).filePath(m_base + "_%05d.tiff");
+
+    emit log(QStringLiteral("   video -> %1\\  (sequencia TIFF, um .tiff por frame)")
+                 .arg(QFileInfo(seqDir).fileName()));
+
+    const QStringList args = {
+        "-y", "-i", m_input, "-an",
+        "-c:v", "tiff", "-pix_fmt", "rgba",
+        "-progress", "pipe:1", "-nostats", pattern,
+    };
     beginProcess(args, m_separateAudio ? 50 : 0, m_separateAudio ? 50 : 100);
 }
 

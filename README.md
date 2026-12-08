@@ -23,10 +23,11 @@
 
 Converte vídeos de qualquer formato em lote para o codec escolhido.
 
-**Regra de ouro do áudio:** **HAP** e **NotchLC** geram sempre **dois ficheiros** — vídeo
-sem áudio + `.wav` separado. Nos restantes codecs (H.264, H.265, AV1, ProRes) o áudio vai
-**embebido** por defeito, com a opção de o separar num `.wav` (quando não há áudio na fonte
-e se pede `.wav`, é gerado silêncio com a mesma duração).
+**Regra de ouro do áudio:** **HAP**, **DXV**, **NotchLC** e **Sequência TIFF** geram sempre
+**dois ficheiros** — vídeo (ou pasta de frames) sem áudio + `.wav` separado. Nos restantes
+codecs (H.264, H.265, AV1, ProRes) o áudio vai **embebido** por defeito, com a opção de o
+separar num `.wav` (quando não há áudio na fonte e se pede `.wav`, é gerado silêncio com a
+mesma duração).
 
 Interface escura/prateada com o design da linha **Smart**, botões grandes (touch),
 **drag-and-drop** de ficheiros e pastas, fila com progresso por job, **estimativa de
@@ -39,6 +40,7 @@ tamanho**, consola de logs e **FFmpeg embutido** (nada para instalar à parte).
 | **HAP** | — | Codec GPU para media servers (Resolume, Pixera, disguise…) |
 | **HAP Alpha** | ✔ | HAP com canal alpha |
 | **HAP Q** | — | HAP Q (maior qualidade) |
+| **DXV (Resolume)** | — | Resolume DXV3 (DXT1, sem alpha) — media server |
 | **ProRes 422 HQ** | — | Intermédio de alta qualidade |
 | **ProRes 4444** | ✔ | ProRes com canal alpha |
 | **AV1** | — | SVT-AV1 (CRF por qualidade) |
@@ -46,10 +48,11 @@ tamanho**, consola de logs e **FFmpeg embutido** (nada para instalar à parte).
 | **H.265 (HEVC)** | — | Entrega |
 | **NotchLC** | ✔ | **Nativo (VfW), sem Adobe** — codec oficial da Notch instalado no sistema. Sem ele, fallback ProRes 422 HQ |
 | **AV2** | — | Sem encoder no FFmpeg (experimental) — usa fallback AV1 |
+| **Sequência TIFF** | ✔ | Exporta cada frame como `.tiff` numerado (pasta) + `.wav` |
 
-Qualidade em três níveis simples: **Normal / Medium / High** (o HAP e o NotchLC usam a sua
-qualidade nativa constante, pelo que o seletor não se aplica a estes). Áudio `.wav`
-configurável (Sample Rate 48/44.1/96 kHz, Bit Depth 16/24/32-bit).
+Qualidade em três níveis simples: **Normal / Medium / High** (HAP, DXV, NotchLC e a
+Sequência TIFF usam a sua qualidade/formato nativo, pelo que o seletor não se aplica a
+estes). Áudio `.wav` configurável (Sample Rate 48/44.1/96 kHz, Bit Depth 16/24/32-bit).
 
 > **NotchLC nativo (sem Adobe):** o Smart Encoder codifica NotchLC diretamente pelo codec
 > oficial da Notch (plugin QuickTime/AVI, `NotchLCCodec.dll`) através da API *Video for
@@ -59,9 +62,13 @@ configurável (Sample Rate 48/44.1/96 kHz, Bit Depth 16/24/32-bit).
 > Notch como componente opcional; se o codec não estiver presente, a app faz fallback para
 > ProRes 422 HQ. O **HAP** continua a ser a alternativa livre com alpha, também incluída.
 
+> **DXV (Resolume):** `.mov` com codec DXV3 (DXT1). O Resolume exige dimensões múltiplas de
+> 16, por isso o Smart Encoder faz *padding* automático para o múltiplo de 16 mais próximo
+> (ex.: 1080 → 1088, com barra preta), tal como o Resolume Alley.
+
 ## Instalação
 
-Descarrega e corre **`SmartEncoder-Setup-2.1.0.exe`** (nas Releases). Instala a app com o
+Descarrega e corre **`SmartEncoder-Setup-2.2.0.exe`** (nas Releases). Instala a app com o
 FFmpeg já embutido, cria atalhos no Menu Iniciar e, opcionalmente, no Ambiente de Trabalho.
 O instalador inclui, como componente opcional, o **codec NotchLC** (plugin QuickTime/AVI da
 Notch) necessário para a exportação NotchLC nativa.
@@ -78,8 +85,9 @@ codecs, por defeito gera-se um único `<nome>_<codec>.<ext>` com áudio embebido
 
 ## Roadmap (próximas versões)
 
-- **DXV** (codec do Resolume) — a avaliar viabilidade de integração
-- **Sequências TIFF** (entrada/saída)
+- **DXV com alpha** — o encoder desta build de FFmpeg só faz DXT1 (sem alpha); o alpha fica
+  para uma build com DXT5/YCoCg
+- **Importar sequências de imagens** (TIFF/PNG → vídeo)
 - **PNG/JPEG → SVG** (vetorização sem perda de qualidade)
 
 ---

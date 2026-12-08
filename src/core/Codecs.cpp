@@ -31,6 +31,7 @@ const QVector<CodecInfo> &all()
         {"hap",         "HAP",            ".mov", "hap",         false, true,  false, "Codec GPU para media servers"},
         {"hap_alpha",   "HAP Alpha",      ".mov", "hap_alpha",   true,  true,  false, "HAP com canal alpha"},
         {"hap_q",       "HAP Q",          ".mov", "hap_q",       false, true,  false, "HAP Q (maior qualidade)"},
+        {"dxv",         "DXV (Resolume)", ".mov", "dxv",         false, true,  false, "Resolume DXV3 (DXT1) - media server, sem alpha"},
         {"prores_hq",   "ProRes 422 HQ",  ".mov", "prores_hq",   false, true,  true,  ""},
         {"prores_4444", "ProRes 4444",    ".mov", "prores_4444", true,  true,  true,  "Com canal alpha"},
         {"h264",        "H.264",          ".mp4", "h264",        false, true,  true,  ""},
@@ -38,6 +39,7 @@ const QVector<CodecInfo> &all()
         {"av1",         "AV1",            ".mp4", "av1",         false, true,  true,  ""},
         {"av2",         "AV2",            ".mp4", "av2",         false, false, true,  "Sem encoder no FFmpeg (experimental)"},
         {"notchlc",     "NotchLC",        ".mov", "notch",       true,  false, false, "Nativo (VfW) - qualidade constante do codec"},
+        {"tiff_seq",    "Sequencia TIFF", "",     "tiff",        true,  true,  false, "Exporta cada frame como .tiff numerado (pasta)"},
     };
     return v;
 }
@@ -52,7 +54,9 @@ const CodecInfo *find(const QString &id)
 
 bool forcesSeparateAudio(const QString &id)
 {
-    return id.startsWith(QLatin1String("hap")) || id == QLatin1String("notchlc");
+    // Media servers (HAP/DXV/NotchLC) e sequencias de imagens -> sempre video + .wav.
+    return id.startsWith(QLatin1String("hap")) || id == QLatin1String("notchlc")
+           || id == QLatin1String("dxv") || id == QLatin1String("tiff_seq");
 }
 
 double bitrateMbps(const QString &id, Quality q, int w, int h, double fps)
@@ -80,6 +84,10 @@ double bitrateMbps(const QString &id, Quality q, int w, int h, double fps)
         return pickd(q, 4.0, 7.0, 12.0) * sc;
     if (id == "notchlc")
         return raw * 0.17 * 8.0 / 1e6;         // NotchLC ~0.17 bytes/px/frame (qualidade constante)
+    if (id == "dxv")
+        return raw * 0.5 * 8.0 / 1e6;          // DXV DXT1 ~4 bpp
+    if (id == "tiff_seq")
+        return raw * 4.0 * 8.0 / 1e6;          // TIFF rgba ~ sem compressao (estimativa alta)
     return 0.0;
 }
 
@@ -91,6 +99,13 @@ QStringList videoArgs(const QString &id, Quality q, int w, int h, double fps)
         return {"-c:v", "hap", "-format", "hap_alpha", "-pix_fmt", "rgba"};
     if (id == "hap_q")
         return {"-c:v", "hap", "-format", "hap_q", "-pix_fmt", "rgba"};
+
+    if (id == "dxv")
+        // Resolume exige dimensoes multiplas de 16 -> padding com preto (como o Alley).
+        return {"-vf", "pad=ceil(iw/16)*16:ceil(ih/16)*16:0:0:color=black",
+                "-c:v", "dxv", "-format", "dxt1", "-pix_fmt", "rgba"};
+    if (id == "tiff_seq")   // o output e um padrao %05d.tiff (tratado no JobRunner)
+        return {"-c:v", "tiff", "-pix_fmt", "rgba"};
 
     if (id == "prores_hq")
         return {"-c:v", "prores_ks", "-profile:v", "3", "-vendor", "apl0",
