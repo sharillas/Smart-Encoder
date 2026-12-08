@@ -21,9 +21,12 @@
 
 ## O que faz
 
-Converte vídeos de qualquer formato em lote para o codec escolhido, **sempre sem áudio
-no vídeo**, e extrai **sempre** a faixa de áudio para um `.wav` separado (ou gera silêncio
-com a mesma duração quando não há áudio).
+Converte vídeos de qualquer formato em lote para o codec escolhido.
+
+**Regra de ouro do áudio:** **HAP** e **NotchLC** geram sempre **dois ficheiros** — vídeo
+sem áudio + `.wav` separado. Nos restantes codecs (H.264, H.265, AV1, ProRes) o áudio vai
+**embebido** por defeito, com a opção de o separar num `.wav` (quando não há áudio na fonte
+e se pede `.wav`, é gerado silêncio com a mesma duração).
 
 Interface escura/prateada com o design da linha **Smart**, botões grandes (touch),
 **drag-and-drop** de ficheiros e pastas, fila com progresso por job, **estimativa de
@@ -41,28 +44,43 @@ tamanho**, consola de logs e **FFmpeg embutido** (nada para instalar à parte).
 | **AV1** | — | SVT-AV1 (CRF por qualidade) |
 | **H.264** | — | Entrega |
 | **H.265 (HEVC)** | — | Entrega |
-| **NotchLC** | ✔ | Encoder proprietário da Notch — só com APT licenciado; senão usa fallback. **Alternativa livre: HAP** |
-| **AV2** | — | Sem encoder no FFmpeg (experimental) — usa fallback |
+| **NotchLC** | ✔ | **Nativo (VfW), sem Adobe** — codec oficial da Notch instalado no sistema. Sem ele, fallback ProRes 422 HQ |
+| **AV2** | — | Sem encoder no FFmpeg (experimental) — usa fallback AV1 |
 
-Qualidade em três níveis simples: **Normal / Medium / High**. Áudio `.wav` configurável
-(Sample Rate 48/44.1/96 kHz, Bit Depth 16/24/32-bit).
+Qualidade em três níveis simples: **Normal / Medium / High** (o HAP e o NotchLC usam a sua
+qualidade nativa constante, pelo que o seletor não se aplica a estes). Áudio `.wav`
+configurável (Sample Rate 48/44.1/96 kHz, Bit Depth 16/24/32-bit).
 
-> **Sobre o NotchLC:** não existe forma livre e standalone de *encodar* NotchLC — o encoder
-> é proprietário da Notch (plugin do Adobe, ou ferramentas APT/SDK licenciadas). Para media
-> servers, o **HAP** é a alternativa livre equivalente em `.mov` com alpha, e está incluído.
+> **NotchLC nativo (sem Adobe):** o Smart Encoder codifica NotchLC diretamente pelo codec
+> oficial da Notch (plugin QuickTime/AVI, `NotchLCCodec.dll`) através da API *Video for
+> Windows* — alimenta os frames ao codec (`ICCompress`), escreve um AVI NotchLC e faz
+> *remux* `-c copy` para `.mov`. Resultado: `.mov` NotchLC nativo (tag `nclc`, 12-bit com
+> alpha), pronto para **Pixera**, disguise, Notch, etc. O instalador inclui o plugin da
+> Notch como componente opcional; se o codec não estiver presente, a app faz fallback para
+> ProRes 422 HQ. O **HAP** continua a ser a alternativa livre com alpha, também incluída.
 
 ## Instalação
 
-Descarrega e corre **`SmartEncoder-Setup-2.0.0.exe`** (nas Releases). Instala a app com o
+Descarrega e corre **`SmartEncoder-Setup-2.1.0.exe`** (nas Releases). Instala a app com o
 FFmpeg já embutido, cria atalhos no Menu Iniciar e, opcionalmente, no Ambiente de Trabalho.
+O instalador inclui, como componente opcional, o **codec NotchLC** (plugin QuickTime/AVI da
+Notch) necessário para a exportação NotchLC nativa.
 
 ## Utilização
 
 1. Arrasta vídeos ou pastas para a lista (ou usa *Adicionar Vídeos* / *Pasta*).
-2. Escolhe o **codec de saída**, a **qualidade** e a pasta de saída.
+2. Escolhe o **codec de saída**, a **qualidade**, o **modo de áudio** e a pasta de saída.
 3. Confere a **estimativa de tamanho** e carrega em **Converter**.
 
-Para cada vídeo são gerados `<nome>_<codec>.<ext>` (vídeo sem áudio) e `<nome>.wav` (áudio).
+Saídas: HAP/NotchLC geram `<nome>_<codec>.mov` (vídeo sem áudio) + `<nome>.wav`. Nos outros
+codecs, por defeito gera-se um único `<nome>_<codec>.<ext>` com áudio embebido (ou vídeo +
+`.wav` se escolheres o modo separado).
+
+## Roadmap (próximas versões)
+
+- **DXV** (codec do Resolume) — a avaliar viabilidade de integração
+- **Sequências TIFF** (entrada/saída)
+- **PNG/JPEG → SVG** (vetorização sem perda de qualidade)
 
 ---
 
@@ -78,7 +96,7 @@ scripts\build.cmd
 :: Deploy autónomo (exe + DLLs do Qt + FFmpeg) -> dist\SmartEncoder
 scripts\deploy.cmd
 
-:: Instalador (Inno Setup) -> installer_output\SmartEncoder-Setup-2.0.0.exe
+:: Instalador (Inno Setup) -> installer_output\SmartEncoder-Setup-2.1.0.exe
 ISCC.exe installer.iss
 ```
 
@@ -95,6 +113,7 @@ Smart Encoder/
 │   │   ├── Codecs                      # definições de codec + estimativa
 │   │   ├── Job, JobRunner, Queue       # fila e execução (QProcess/ffmpeg)
 │   └── ui/ProgressDelegate.*           # barra de progresso na fila
+├── tools/notchlc/se_notchlc.cpp        # helper nativo NotchLC (VfW/ICCompress)
 ├── resources/  theme.qss, resources.qrc, app.rc
 ├── assets/     logo, ícone, favicons
 ├── scripts/    build.cmd, deploy.cmd

@@ -22,6 +22,9 @@ namespace Codecs
 const QVector<CodecInfo> &all();
 const CodecInfo *find(const QString &id);
 
+// Regra de ouro: HAP e NotchLC exigem sempre .wav separado + video sem audio.
+bool forcesSeparateAudio(const QString &id);
+
 // Argumentos de video (sem audio) para um codec nativo do ffmpeg.
 // Vazio para codecs nao nativos (NotchLC, AV2).
 QStringList videoArgs(const QString &id, Quality q, int widthForBitrate = 1920,

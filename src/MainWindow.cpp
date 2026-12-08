@@ -279,6 +279,11 @@ QWidget *MainWindow::buildSettingsPanel()
     m_bdCombo->addItem(QStringLiteral("24-bit (pcm_s24le)"), "pcm_s24le");
     m_bdCombo->addItem(QStringLiteral("32-bit (pcm_s32le)"), "pcm_s32le");
     grid->addWidget(m_bdCombo, 1, 1);
+    grid->addWidget(new QLabel(QStringLiteral("Modo")), 2, 0);
+    m_audioModeCombo = new QComboBox;
+    m_audioModeCombo->addItem(QStringLiteral("Embebido no video"), "embed");
+    m_audioModeCombo->addItem(QStringLiteral("Separado (.wav)"), "separate");
+    grid->addWidget(m_audioModeCombo, 2, 1);
     grid->setColumnStretch(1, 1);
     lay->addLayout(grid);
 
@@ -287,19 +292,14 @@ QWidget *MainWindow::buildSettingsPanel()
     lay->addWidget(sectionLabel(QStringLiteral("DEPENDENCIAS")));
     m_ffmpegStatus = new QLabel;
     lay->addWidget(m_ffmpegStatus);
-
-    lay->addWidget(new QLabel(QStringLiteral("NotchLC Processor / APT (opcional)")));
-    auto *notchRow = new QHBoxLayout;
-    m_notchEdit = new QLineEdit;
-    m_notchEdit->setPlaceholderText(QStringLiteral("NotchLCProcessor.exe (licenca Notch)"));
-    auto *notchBtn = new QPushButton(QStringLiteral("PROCURAR"));
-    notchRow->addWidget(m_notchEdit, 1);
-    notchRow->addWidget(notchBtn);
-    lay->addLayout(notchRow);
+    m_notchStatus = new QLabel;
+    m_notchStatus->setWordWrap(true);
+    lay->addWidget(m_notchStatus);
 
     auto *hint = new QLabel(QStringLiteral(
-        "O audio vai sempre para um .wav separado. NotchLC e AV2 usam fallback "
-        "quando nao ha encoder disponivel; o HAP e a alternativa livre com alpha."));
+        "Regra de ouro: HAP e NotchLC geram sempre video + .wav separados. "
+        "Nos outros codecs o audio vai embebido por defeito (ou separado, a tua escolha). "
+        "NotchLC usa o codec nativo da Notch (VfW); sem ele, fallback ProRes 422 HQ."));
     hint->setProperty("role", "dim");
     hint->setWordWrap(true);
     lay->addWidget(hint);
@@ -308,9 +308,14 @@ QWidget *MainWindow::buildSettingsPanel()
 
     // Ligacoes.
     connect(outBtn, &QPushButton::clicked, this, &MainWindow::chooseOutput);
-    connect(notchBtn, &QPushButton::clicked, this, &MainWindow::chooseNotch);
     connect(m_codecCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             [this](int) { onCodecChanged(); });
+    connect(m_audioModeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this](int) {
+                if (m_audioModeCombo->isEnabled())
+                    Settings::instance().setAudioMode(m_audioModeCombo->currentData().toString());
+                updateEstimate();
+            });
     connect(m_qualCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
         Settings::instance().setQuality(m_qualCombo->currentData().toString());
         updateEstimate();
@@ -325,9 +330,6 @@ QWidget *MainWindow::buildSettingsPanel()
     });
     connect(m_outEdit, &QLineEdit::editingFinished, this,
             [this] { Settings::instance().setOutputDir(m_outEdit->text()); });
-    connect(m_notchEdit, &QLineEdit::editingFinished, this, [this] {
-        Settings::instance().setNotchProcessor(m_notchEdit->text());
-    });
 
     auto *scroll = new QScrollArea;
     scroll->setObjectName(QStringLiteral("settingsScroll"));
@@ -345,6 +347,23 @@ void MainWindow::onCodecChanged()
     Settings::instance().setCodec(id);
     const CodecInfo *ci = Codecs::find(id);
     m_qualCombo->setEnabled(ci && ci->honorsQuality);
+
+    // HAP e NotchLC -> audio sempre separado (bloqueado). Outros: escolha do utilizador.
+    if (m_audioModeCombo) {
+        const bool forced = Codecs::forcesSeparateAudio(id);
+        m_audioModeCombo->blockSignals(true);
+        if (forced) {
+            const int si = m_audioModeCombo->findData("separate");
+            m_audioModeCombo->setCurrentIndex(si >= 0 ? si : 1);
+        } else {
+            const int si = m_audioModeCombo->findData(Settings::instance().audioMode());
+            m_audioModeCombo->setCurrentIndex(si >= 0 ? si : 0);
+        }
+        m_audioModeCombo->setEnabled(!forced);
+        m_audioModeCombo->blockSignals(false);
+    }
+
+    refreshNotchStatus();
     updateEstimate();
 }
 
@@ -414,7 +433,8 @@ void MainWindow::loadSettings()
     m_srCombo->setCurrentText(c.sampleRate());
     int bdi = m_bdCombo->findData(c.bitDepth());
     m_bdCombo->setCurrentIndex(bdi >= 0 ? bdi : 1);
-    m_notchEdit->setText(c.notchProcessor());
+    int ami = m_audioModeCombo->findData(c.audioMode());
+    m_audioModeCombo->setCurrentIndex(ami >= 0 ? ami : 0);
     onCodecChanged();
 }
 
@@ -430,6 +450,22 @@ void MainWindow::refreshFfmpegStatus()
     }
     m_ffmpegStatus->style()->unpolish(m_ffmpegStatus);
     m_ffmpegStatus->style()->polish(m_ffmpegStatus);
+}
+
+void MainWindow::refreshNotchStatus()
+{
+    if (!m_notchStatus)
+        return;
+    if (Tools::notchNativeAvailable()) {
+        m_notchStatus->setText(QStringLiteral("✔  NotchLC nativo detetado (codec VfW)"));
+        m_notchStatus->setProperty("role", "ok");
+    } else {
+        m_notchStatus->setText(QStringLiteral(
+            "•  NotchLC nativo ausente — instala o plugin QuickTime/AVI da Notch (fallback ProRes)"));
+        m_notchStatus->setProperty("role", "dim");
+    }
+    m_notchStatus->style()->unpolish(m_notchStatus);
+    m_notchStatus->style()->polish(m_notchStatus);
 }
 
 void MainWindow::refreshCount()
@@ -469,17 +505,6 @@ void MainWindow::chooseOutput()
     }
 }
 
-void MainWindow::chooseNotch()
-{
-    const QString f = QFileDialog::getOpenFileName(
-        this, QStringLiteral("NotchLC Processor (APT)"), QString(),
-        QStringLiteral("Executaveis (*.exe);;Todos (*.*)"));
-    if (!f.isEmpty()) {
-        m_notchEdit->setText(f);
-        Settings::instance().setNotchProcessor(f);
-    }
-}
-
 void MainWindow::startConvert()
 {
     if (m_queue->count() == 0) {
@@ -502,7 +527,8 @@ void MainWindow::startConvert()
     Settings::instance().setBitDepth(m_bdCombo->currentData().toString());
     Settings::instance().setCodec(m_codecCombo->currentData().toString());
     Settings::instance().setQuality(m_qualCombo->currentData().toString());
-    Settings::instance().setNotchProcessor(m_notchEdit->text());
+    if (m_audioModeCombo->isEnabled())
+        Settings::instance().setAudioMode(m_audioModeCombo->currentData().toString());
 
     m_log->clear();
     m_log->appendPlainText(QStringLiteral("== Inicio: %1 ficheiro(s) ==").arg(m_queue->count()));

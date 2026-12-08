@@ -38,5 +38,8 @@ void Settings::setSampleRate(const QString &v) { m_s.setValue("sampleRate", v); 
 QString Settings::bitDepth() const { return m_s.value("bitDepth", "pcm_s24le").toString(); }
 void Settings::setBitDepth(const QString &v) { m_s.setValue("bitDepth", v); }
 
+QString Settings::audioMode() const { return m_s.value("audioMode", "embed").toString(); }
+void Settings::setAudioMode(const QString &v) { m_s.setValue("audioMode", v); }
+
 QString Settings::lastInputDir() const { return m_s.value("lastInputDir").toString(); }
 void Settings::setLastInputDir(const QString &v) { m_s.setValue("lastInputDir", v); }

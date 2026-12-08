@@ -36,6 +36,9 @@ public:
     QString bitDepth() const;               // pcm_s16le | pcm_s24le | pcm_s32le
     void setBitDepth(const QString &v);
 
+    QString audioMode() const;              // "embed" | "separate" (HAP/NotchLC forcam "separate")
+    void setAudioMode(const QString &v);
+
     QString lastInputDir() const;
     void setLastInputDir(const QString &v);
 

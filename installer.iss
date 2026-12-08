@@ -6,7 +6,7 @@
 ; =====================================================================
 
 #define MyAppName "Smart Encoder"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "2.1.0"
 #define MyAppPublisher "Smart"
 #define MyAppExeName "SmartEncoder.exe"
 
@@ -34,10 +34,13 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "notchcodec"; Description: "Instalar codec NotchLC (exportacao nativa, sem Adobe)"; GroupDescription: "Codecs:"
 
 [Files]
-; Toda a pasta autonoma (exe + Qt + FFmpeg embutido)
+; Toda a pasta autonoma (exe + se_notchlc + Qt + FFmpeg embutido)
 Source: "dist\SmartEncoder\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Instalador do codec NotchLC (plugin QuickTime/AVI da Notch) - opcional
+Source: "Plugins_NotchLC\NotchLC_Quicktime_AVI_Plugin_1.0.0.exe"; DestDir: "{app}\redist"; Flags: ignoreversion; Tasks: notchcodec
 
 [Icons]
 Name: "{group}\Smart Encoder"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"
@@ -45,4 +48,6 @@ Name: "{group}\Desinstalar Smart Encoder"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Smart Encoder"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
+; Corre o instalador do codec NotchLC (o assistente da Notch aparece) se a tarefa estiver marcada
+Filename: "{app}\redist\NotchLC_Quicktime_AVI_Plugin_1.0.0.exe"; Description: "Instalar codec NotchLC"; Tasks: notchcodec; Flags: postinstall skipifsilent
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,Smart Encoder}"; Flags: nowait postinstall skipifsilent

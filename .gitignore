@@ -5,6 +5,7 @@ installer_output/
 
 # Dados de trabalho / temporários
 _demo/
+Claude outputs/
 Plugins_NotchLC/
 assets/screenshots/qt_*.png
 assets/screenshots/dwmtest.png

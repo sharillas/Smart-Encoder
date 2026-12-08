@@ -12,6 +12,7 @@ echo === a preparar pasta dist ===
 if exist "%APP%" rmdir /S /Q "%APP%"
 mkdir "%APP%"
 copy /Y "%ROOT%\build\SmartEncoder.exe" "%APP%\" >nul
+copy /Y "%ROOT%\build\se_notchlc.exe" "%APP%\" >nul
 
 echo === windeployqt ===
 "%QTDIR%\bin\windeployqt.exe" --release --no-translations --no-system-d3d-compiler --no-opengl-sw --compiler-runtime "%APP%\SmartEncoder.exe"

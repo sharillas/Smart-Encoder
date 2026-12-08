@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QProcess>
 #include <QStandardPaths>
 
 namespace Tools
@@ -36,6 +37,46 @@ QString resolve(const QString &stem, const QString &override)
         return inPath;
 
     return QString();
+}
+
+QString notchHelper()
+{
+    const QString base = appDir();
+    const QStringList candidates = {
+        base + "/se_notchlc.exe",
+        base + "/deps/se_notchlc.exe",
+    };
+    for (const QString &c : candidates) {
+        if (QFileInfo::exists(c))
+            return QDir::toNativeSeparators(c);
+    }
+    return QString();
+}
+
+bool notchNativeAvailable()
+{
+    static int cached = -1;
+    if (cached >= 0)
+        return cached == 1;
+
+    const QString h = notchHelper();
+    if (h.isEmpty()) {
+        cached = 0;
+        return false;
+    }
+    QProcess p;
+#ifdef Q_OS_WIN
+    p.setCreateProcessArgumentsModifier(
+        [](QProcess::CreateProcessArguments *a) { a->flags |= 0x08000000; });
+#endif
+    p.start(h, {"--check"});
+    if (!p.waitForStarted(3000)) {
+        cached = 0;
+        return false;
+    }
+    p.waitForFinished(6000);
+    cached = (p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0) ? 1 : 0;
+    return cached == 1;
 }
 
 const QStringList &videoExtensions()

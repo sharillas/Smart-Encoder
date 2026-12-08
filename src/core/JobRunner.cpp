@@ -1,7 +1,10 @@
 #include "JobRunner.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
+#include <QTextStream>
 
 #include "Settings.h"
 #include "Tools.h"
@@ -33,14 +36,16 @@ void JobRunner::start(const QString &input, const QString &outputDir, const Medi
 
     // Codec efetivo (com fallbacks honestos).
     m_effCodec = m_codec;
-    const QString notch = cfg.notchProcessor();
+    m_useNotchNative = false;
     if (m_codec == "notchlc") {
-        emit log(QStringLiteral("   NotchLC: encoder proprietario da Notch."));
-        if (!notch.isEmpty() && QFileInfo::exists(notch))
-            emit log(QStringLiteral("   (APT indicado; pipeline de frames fica para proxima iteracao) -> fallback ProRes 422 HQ"));
-        else
-            emit log(QStringLiteral("   Sem APT Notch licenciado -> fallback ProRes 422 HQ. Alternativa livre: HAP."));
-        m_effCodec = "prores_hq";
+        if (Tools::notchNativeAvailable()) {
+            m_useNotchNative = true;   // mantem effCodec = notchlc
+            emit log(QStringLiteral("   NotchLC nativo (VfW): encode direto pelo codec da Notch, sem Adobe."));
+        } else {
+            emit log(QStringLiteral("   NotchLC: codec nativo nao detetado -> fallback ProRes 422 HQ."));
+            emit log(QStringLiteral("   (Instala o plugin QuickTime/AVI da Notch para exportar NotchLC.)"));
+            m_effCodec = "prores_hq";
+        }
     } else if (m_codec == "av2") {
         emit log(QStringLiteral("   AV2 sem encoder no FFmpeg -> fallback AV1."));
         m_effCodec = "av1";
@@ -49,26 +54,45 @@ void JobRunner::start(const QString &input, const QString &outputDir, const Medi
     const CodecInfo *ci = Codecs::find(m_effCodec);
     const QString ext = ci ? ci->ext : QStringLiteral(".mov");
     const QString suf = ci ? ci->suffix : QStringLiteral("out");
-    m_wav = QDir(outputDir).filePath(m_base + ".wav");
+
+    // Regra de ouro: HAP e NotchLC -> sempre .wav separado + video sem audio.
+    // Outros codecs: audio embebido por defeito, com opcao de separar.
+    m_separateAudio = Codecs::forcesSeparateAudio(m_codec)
+                      || (cfg.audioMode() == QLatin1String("separate"));
+
+    m_wav = m_separateAudio ? QDir(outputDir).filePath(m_base + ".wav") : QString();
     m_mov = QDir(outputDir).filePath(m_base + "_" + suf + ext);
 
     QDir().mkpath(outputDir);
 
     emit log(QStringLiteral(">> %1  [%2]").arg(QFileInfo(input).fileName(), m_effCodec));
-    emit log(QStringLiteral("   audio=%1  %2x%3 @%4fps  %5s")
+    emit log(QStringLiteral("   audio=%1  %2x%3 @%4fps  %5s  | audio: %6")
                  .arg(m_info.hasAudio ? "sim" : "nao")
                  .arg(m_info.width).arg(m_info.height)
                  .arg(m_info.fps, 0, 'f', 0)
-                 .arg(m_info.duration > 0 ? QString::number(m_info.duration, 'f', 1) : "?"));
+                 .arg(m_info.duration > 0 ? QString::number(m_info.duration, 'f', 1) : "?")
+                 .arg(m_separateAudio ? QStringLiteral(".wav separado") : QStringLiteral("embebido")));
 
-    startAudio();
+    if (m_separateAudio)
+        startAudio();
+    else
+        startVideo();
 }
 
 void JobRunner::cancel()
 {
     m_cancel = true;
-    if (m_proc)
-        m_proc->kill();
+    if (!m_proc)
+        return;
+#ifdef Q_OS_WIN
+    // O passo NotchLC corre via cmd.exe (ffmpeg | se_notchlc) -> mata a arvore.
+    const qint64 pid = m_proc->processId();
+    if (pid > 0)
+        QProcess::startDetached(QStringLiteral("taskkill"),
+                                {QStringLiteral("/T"), QStringLiteral("/F"),
+                                 QStringLiteral("/PID"), QString::number(pid)});
+#endif
+    m_proc->kill();
 }
 
 void JobRunner::startAudio()
@@ -94,8 +118,16 @@ void JobRunner::startAudio()
 
 void JobRunner::startVideo()
 {
+    // Pipeline NotchLC nativo (VfW) quando aplicavel.
+    if (m_useNotchNative) {
+        startNotchVideo();
+        return;
+    }
+
     m_step = Step::Video;
-    emit log(QStringLiteral("   video -> %1").arg(QFileInfo(m_mov).fileName()));
+    emit log(QStringLiteral("   video -> %1%2")
+                 .arg(QFileInfo(m_mov).fileName(),
+                      m_separateAudio ? QString() : QStringLiteral("  (audio embebido)")));
 
     const QStringList cargs =
         Codecs::videoArgs(m_effCodec, m_quality, m_info.width, m_info.height, m_info.fps);
@@ -104,10 +136,98 @@ void JobRunner::startVideo()
         return;
     }
 
-    QStringList args = {"-y", "-i", m_input, "-an"};
+    QStringList args = {"-y", "-i", m_input};
+    const bool embed = !m_separateAudio && m_info.hasAudio;
+    if (!embed)
+        args += "-an";
     args += cargs;
+    if (embed) {
+        // Audio embebido: AAC em .mp4, PCM em .mov.
+        if (m_mov.endsWith(".mp4", Qt::CaseInsensitive))
+            args += {"-c:a", "aac", "-b:a", "320k"};
+        else
+            args += {"-c:a", m_bitDepth, "-ar", m_sampleRate};
+    }
     args += {"-progress", "pipe:1", "-nostats", m_mov};
-    beginProcess(args, 50, 50);
+
+    // Sem passo de audio separado -> o video ocupa toda a barra (0-100).
+    beginProcess(args, m_separateAudio ? 50 : 0, m_separateAudio ? 50 : 100);
+}
+
+void JobRunner::startNotchVideo()
+{
+    m_step = Step::NotchEnc;
+    m_basePct = 50;
+    m_spanPct = 40;   // audio 0-50, encode 50-90, remux 90-100
+
+    const int W = m_info.width > 0 ? m_info.width : 1920;
+    const int H = m_info.height > 0 ? m_info.height : 1080;
+    const double fps = m_info.fps > 0 ? m_info.fps : 25.0;
+    m_fpsN = qRound(fps * 1000.0);
+    m_fpsD = 1000;
+    m_totalFrames = (m_info.duration > 0 && fps > 0) ? m_info.duration * fps : 0.0;
+
+    m_tmpAvi = QDir(m_outDir).filePath("." + m_base + "_nlc_tmp.avi");
+    m_notchBatch = QDir(m_outDir).filePath("." + m_base + "_nlc.cmd");
+    QFile::remove(m_tmpAvi);
+
+    const QString helper = Tools::notchHelper();
+    emit log(QStringLiteral("   video -> %1  (NotchLC nativo, %2x%3)")
+                 .arg(QFileInfo(m_mov).fileName()).arg(W).arg(H));
+
+    // Pipeline num unico shell: ffmpeg decode (BGRA, vflip) | se_notchlc -> AVI.
+    // Um pipe de shell e fiavel (o encadeamento de dois QProcess bloqueia no fim).
+    QFile bf(m_notchBatch);
+    if (!bf.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        fail(QStringLiteral("Nao foi possivel criar o script NotchLC."));
+        return;
+    }
+    {
+        QTextStream ts(&bf);
+        ts << "@echo off\r\n";
+        ts << '"' << QDir::toNativeSeparators(m_ffmpeg) << '"'
+           << " -nostdin -hide_banner -i \"" << QDir::toNativeSeparators(m_input) << "\""
+           << " -an -vf vflip -pix_fmt bgra -f rawvideo pipe:1 | "
+           << '"' << QDir::toNativeSeparators(helper) << "\" "
+           << W << ' ' << H << ' ' << m_fpsN << ' ' << m_fpsD << " 0 "
+           << '"' << QDir::toNativeSeparators(m_tmpAvi) << "\"\r\n";
+    }
+    bf.close();
+
+    if (m_proc) {
+        m_proc->disconnect();
+        m_proc->deleteLater();
+    }
+    m_proc = new QProcess(this);
+    m_proc->setProcessChannelMode(QProcess::SeparateChannels);
+#ifdef Q_OS_WIN
+    m_proc->setCreateProcessArgumentsModifier(
+        [](QProcess::CreateProcessArguments *a) { a->flags |= 0x08000000; });
+#endif
+    connect(m_proc, &QProcess::readyReadStandardError, this, &JobRunner::handleStderr);
+    connect(m_proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+            this, &JobRunner::procFinished);
+    m_proc->start(QStringLiteral("cmd.exe"),
+                  {QStringLiteral("/c"), QDir::toNativeSeparators(m_notchBatch)});
+}
+
+void JobRunner::startNotchRemux()
+{
+    m_step = Step::NotchRemux;
+    emit log(QStringLiteral("   remux -> %1  (-c copy, sem recompressao)")
+                 .arg(QFileInfo(m_mov).fileName()));
+    QFile::remove(m_mov);
+    const QStringList args = {"-y", "-hide_banner", "-i", m_tmpAvi,
+                              "-c", "copy", "-movflags", "+faststart", m_mov};
+    beginProcess(args, 90, 10);
+}
+
+void JobRunner::cleanupNotch()
+{
+    if (!m_tmpAvi.isEmpty())
+        QFile::remove(m_tmpAvi);
+    if (!m_notchBatch.isEmpty())
+        QFile::remove(m_notchBatch);
 }
 
 void JobRunner::beginProcess(const QStringList &args, int basePct, int spanPct)
@@ -155,21 +275,44 @@ void JobRunner::handleStdout()
 
 void JobRunner::handleStderr()
 {
-    const QString data = QString::fromUtf8(m_proc->readAllStandardError());
+    QString data = QString::fromUtf8(m_proc->readAllStandardError());
+    data.replace('\r', '\n');
     for (const QString &raw : data.split('\n', Qt::SkipEmptyParts)) {
         const QString line = raw.trimmed();
-        if (!line.isEmpty())
-            emit log(QStringLiteral("     ") + line);
+        if (line.isEmpty())
+            continue;
+        // No encode NotchLC, as linhas "frame= N" do ffmpeg dao o progresso.
+        if (m_step == Step::NotchEnc && line.startsWith(QLatin1String("frame="))) {
+            static const QRegularExpression re(QStringLiteral("frame=\\s*(\\d+)"));
+            const auto m = re.match(line);
+            if (m.hasMatch() && m_totalFrames > 0)
+                emitProgress(m.captured(1).toInt() / m_totalFrames);
+            continue;   // nao poluir o log com as estatisticas
+        }
+        emit log(QStringLiteral("     ") + line);
     }
 }
 
 void JobRunner::procFinished(int code, QProcess::ExitStatus status)
 {
     if (m_cancel) {
+        cleanupNotch();
         emit finished(false, QStringLiteral("Cancelado."), m_wav, m_mov);
         return;
     }
     const bool ok = (status == QProcess::NormalExit && code == 0);
+
+    if (m_step == Step::NotchEnc) {
+        const bool good = ok && QFileInfo::exists(m_tmpAvi) && QFileInfo(m_tmpAvi).size() > 0;
+        if (!good) {
+            fail(QStringLiteral("Falha no encode NotchLC nativo (codigo %1).").arg(code));
+            cleanupNotch();
+            return;
+        }
+        emitProgress(1.0);
+        startNotchRemux();
+        return;
+    }
 
     if (m_step == Step::Audio) {
         if (!ok) {
@@ -188,9 +331,27 @@ void JobRunner::procFinished(int code, QProcess::ExitStatus status)
             return;
         }
         emit progress(100);
+        if (m_separateAudio)
+            emit log(QStringLiteral("   OK: %1  +  %2")
+                         .arg(QFileInfo(m_wav).fileName(), QFileInfo(m_mov).fileName()));
+        else
+            emit log(QStringLiteral("   OK: %1  (audio embebido)").arg(QFileInfo(m_mov).fileName()));
+        emit finished(true, QStringLiteral("Concluido."), m_wav, m_mov);
+        return;
+    }
+
+    if (m_step == Step::NotchRemux) {
+        if (!ok || !QFileInfo::exists(m_mov)) {
+            fail(QStringLiteral("Falha no remux NotchLC (codigo %1).").arg(code));
+            cleanupNotch();
+            return;
+        }
+        cleanupNotch();   // remove AVI temporario + liberta dec/helper
+        emit progress(100);
         emit log(QStringLiteral("   OK: %1  +  %2")
                      .arg(QFileInfo(m_wav).fileName(), QFileInfo(m_mov).fileName()));
         emit finished(true, QStringLiteral("Concluido."), m_wav, m_mov);
+        return;
     }
 }
 

@@ -37,7 +37,7 @@ const QVector<CodecInfo> &all()
         {"h265",        "H.265 (HEVC)",   ".mp4", "h265",        false, true,  true,  ""},
         {"av1",         "AV1",            ".mp4", "av1",         false, true,  true,  ""},
         {"av2",         "AV2",            ".mp4", "av2",         false, false, true,  "Sem encoder no FFmpeg (experimental)"},
-        {"notchlc",     "NotchLC",        ".mov", "notch",       true,  false, true,  "Requer APT Notch licenciado"},
+        {"notchlc",     "NotchLC",        ".mov", "notch",       true,  false, false, "Nativo (VfW) - qualidade constante do codec"},
     };
     return v;
 }
@@ -48,6 +48,11 @@ const CodecInfo *find(const QString &id)
         if (c.id == id)
             return &c;
     return nullptr;
+}
+
+bool forcesSeparateAudio(const QString &id)
+{
+    return id.startsWith(QLatin1String("hap")) || id == QLatin1String("notchlc");
 }
 
 double bitrateMbps(const QString &id, Quality q, int w, int h, double fps)
@@ -74,7 +79,7 @@ double bitrateMbps(const QString &id, Quality q, int w, int h, double fps)
     if (id == "av1")
         return pickd(q, 4.0, 7.0, 12.0) * sc;
     if (id == "notchlc")
-        return 130.0 * sc * pickd(q, 0.6, 0.8, 1.0);
+        return raw * 0.17 * 8.0 / 1e6;         // NotchLC ~0.17 bytes/px/frame (qualidade constante)
     return 0.0;
 }
 

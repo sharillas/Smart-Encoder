@@ -26,10 +26,13 @@ signals:
     void finished(bool ok, const QString &message, const QString &wav, const QString &mov);
 
 private:
-    enum class Step { Idle, Audio, Video };
+    enum class Step { Idle, Audio, Video, NotchEnc, NotchRemux };
 
     void startAudio();
     void startVideo();
+    void startNotchVideo();            // pipeline NotchLC nativo (VfW)
+    void startNotchRemux();            // AVI NotchLC -> .mov (-c copy)
+    void cleanupNotch();
     void beginProcess(const QStringList &args, int basePct, int spanPct);
     void handleStdout();
     void handleStderr();
@@ -37,7 +40,7 @@ private:
     void fail(const QString &why);
     void emitProgress(double stepFraction);
 
-    QProcess *m_proc = nullptr;
+    QProcess *m_proc = nullptr;        // processo ffmpeg / shell (audio / video / NotchLC / remux)
     Step m_step = Step::Idle;
 
     QString m_ffmpeg, m_ffprobe;
@@ -49,6 +52,14 @@ private:
 
     bool m_cancel = false;
     bool m_audioOk = false;
+    bool m_separateAudio = true;       // .wav separado (true) ou audio embebido (false)
+
+    // Pipeline NotchLC nativo.
+    bool m_useNotchNative = false;
+    QString m_tmpAvi;
+    QString m_notchBatch;
+    int m_fpsN = 25, m_fpsD = 1;
+    double m_totalFrames = 0.0;
 
     int m_basePct = 0;
     int m_spanPct = 50;

@@ -12,6 +12,13 @@ QString resolve(const QString &stem, const QString &override = QString());
 // Pasta do executavel.
 QString appDir();
 
+// Caminho para o helper se_notchlc.exe (junto ao exe), ou vazio se ausente.
+QString notchHelper();
+
+// True se o encoder NotchLC nativo esta disponivel (helper presente + codec
+// VfW NotchLC instalado). Resultado em cache no primeiro uso.
+bool notchNativeAvailable();
+
 // Extensoes de video suportadas (com ponto, minusculas).
 const QStringList &videoExtensions();
 

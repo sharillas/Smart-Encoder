@@ -35,8 +35,8 @@ private:
 
     void addPaths(const QStringList &paths);
     void chooseOutput();
-    void chooseNotch();
     void refreshFfmpegStatus();
+    void refreshNotchStatus();
     void refreshCount();
     void updateEstimate();
     void onCodecChanged();
@@ -53,9 +53,10 @@ private:
     QComboBox *m_qualCombo = nullptr;
     QComboBox *m_srCombo = nullptr;
     QComboBox *m_bdCombo = nullptr;
-    QLineEdit *m_notchEdit = nullptr;
+    QComboBox *m_audioModeCombo = nullptr;
     QLabel *m_estLabel = nullptr;
     QLabel *m_ffmpegStatus = nullptr;
+    QLabel *m_notchStatus = nullptr;
     QLabel *m_countLabel = nullptr;
 
     QProgressBar *m_overall = nullptr;
