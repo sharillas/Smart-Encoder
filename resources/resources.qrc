@@ -2,5 +2,7 @@
 <RCC version="1.0">
   <qresource prefix="/">
     <file>theme.qss</file>
+    <file alias="logo.png">../assets/logo.png</file>
+    <file alias="app.ico">../assets/app.ico</file>
   </qresource>
 </RCC>

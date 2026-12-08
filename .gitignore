@@ -1,25 +1,21 @@
-# Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
-venv/
-env/
-
-# PyInstaller
+# Build / deploy
 build/
 dist/
-*.spec
-
-# Inno Setup
 installer_output/
 
-# Dependencias locais empacotadas (binarios grandes)
-deps/
+# Dados de trabalho / temporários
+_demo/
+Plugins_NotchLC/
+assets/screenshots/qt_*.png
+assets/screenshots/dwmtest.png
 
-# OS / editores
+# IDE / CMake
+*.user
+CMakeUserPresets.json
+.vs/
+.vscode/
+
+# OS
 Thumbs.db
 desktop.ini
 .DS_Store
-.idea/
-.vscode/

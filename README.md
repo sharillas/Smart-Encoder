@@ -1,174 +1,99 @@
-# Smart Encoder
+<p align="center">
+  <img src="assets/logo.png" alt="Smart Encoder" height="90">
+</p>
 
-Aplicação Windows para converter vídeos de **qualquer formato/codec** para
-**NotchLC** (`.mov` sem áudio) e extrair **sempre** a faixa de áudio para um
-ficheiro **`.wav`** separado.
-
-Interface moderna em tema escuro/prateado, com botões grandes pensados para
-rato ou **ecrã tátil** (estúdio/regie), **drag-and-drop** de ficheiros e
-pastas, conversão **em lote** assíncrona, barra de progresso e consola de
-logs em tempo real.
-
-Para cada vídeo de entrada são gerados:
-
-- `<nome_base>.wav` — áudio extraído (ou silêncio com a mesma duração se o
-  vídeo não tiver áudio);
-- `<nome_base>_notch.mov` — vídeo **sem áudio** para NotchLC.
+<p align="center">
+  Transcoder nativo para Windows (C++/Qt) para codecs de media server e de entrega,
+  com extração do áudio para um <code>.wav</code> separado.<br>
+  Alternativa livre e robusta, ao estilo do Adobe Media Encoder.
+</p>
 
 ---
 
-## Capturas de ecrã
+## O que faz
 
-| Conversão | Instalador de Dependências |
-|-----------|----------------------------|
-| ![Separador Conversão](assets/screenshots/01_conversao.png) | ![Separador Instalador de Dependências](assets/screenshots/02_dependencias.png) |
+Converte vídeos de qualquer formato em lote para o codec escolhido, **sempre sem áudio
+no vídeo**, e extrai **sempre** a faixa de áudio para um `.wav` separado (ou gera silêncio
+com a mesma duração quando não há áudio).
+
+Interface escura/prateada com o design da linha **Smart**, botões grandes (touch),
+**drag-and-drop** de ficheiros e pastas, fila com progresso por job, **estimativa de
+tamanho**, consola de logs e **FFmpeg embutido** (nada para instalar à parte).
+
+## Codecs de saída
+
+| Codec | Alpha | Notas |
+|-------|:-----:|-------|
+| **HAP** | — | Codec GPU para media servers (Resolume, Pixera, disguise…) |
+| **HAP Alpha** | ✔ | HAP com canal alpha |
+| **HAP Q** | — | HAP Q (maior qualidade) |
+| **ProRes 422 HQ** | — | Intermédio de alta qualidade |
+| **ProRes 4444** | ✔ | ProRes com canal alpha |
+| **AV1** | — | SVT-AV1 (CRF por qualidade) |
+| **H.264** | — | Entrega |
+| **H.265 (HEVC)** | — | Entrega |
+| **NotchLC** | ✔ | Encoder proprietário da Notch — só com APT licenciado; senão usa fallback. **Alternativa livre: HAP** |
+| **AV2** | — | Sem encoder no FFmpeg (experimental) — usa fallback |
+
+Qualidade em três níveis simples: **Normal / Medium / High**. Áudio `.wav` configurável
+(Sample Rate 48/44.1/96 kHz, Bit Depth 16/24/32-bit).
+
+> **Sobre o NotchLC:** não existe forma livre e standalone de *encodar* NotchLC — o encoder
+> é proprietário da Notch (plugin do Adobe, ou ferramentas APT/SDK licenciadas). Para media
+> servers, o **HAP** é a alternativa livre equivalente em `.mov` com alpha, e está incluído.
+
+## Instalação
+
+Descarrega e corre **`SmartEncoder-Setup-2.0.0.exe`** (nas Releases). Instala a app com o
+FFmpeg já embutido, cria atalhos no Menu Iniciar e, opcionalmente, no Ambiente de Trabalho.
+
+## Utilização
+
+1. Arrasta vídeos ou pastas para a lista (ou usa *Adicionar Vídeos* / *Pasta*).
+2. Escolhe o **codec de saída**, a **qualidade** e a pasta de saída.
+3. Confere a **estimativa de tamanho** e carrega em **Converter**.
+
+Para cada vídeo são gerados `<nome>_<codec>.<ext>` (vídeo sem áudio) e `<nome>.wav` (áudio).
 
 ---
 
-## Estrutura do projeto
+## Compilar a partir do código
+
+Requisitos (Windows x64): **Qt 6.8**, **MSVC (VS2022 Build Tools)**, **CMake + Ninja**,
+**Inno Setup 6** (para o instalador). O projeto usa um `FFmpeg` (build LGPL) embutido no deploy.
+
+```bat
+:: Build
+scripts\build.cmd
+
+:: Deploy autónomo (exe + DLLs do Qt + FFmpeg) -> dist\SmartEncoder
+scripts\deploy.cmd
+
+:: Instalador (Inno Setup) -> installer_output\SmartEncoder-Setup-2.0.0.exe
+ISCC.exe installer.iss
+```
+
+### Estrutura
 
 ```
 Smart Encoder/
-├── main.py                     # ponto de entrada
-├── smart_encoder/              # pacote da aplicação
-│   ├── __init__.py             # constantes (nome, versão, extensões)
-│   ├── paths.py                # resolução de recursos (PyInstaller)
-│   ├── config.py               # configuração persistente (%APPDATA%)
-│   ├── theme.py                # tema escuro/prateado (ttk)
-│   ├── widgets.py              # consola de logs e campos reutilizáveis
-│   ├── ffmpeg_tools.py         # deteção do FFmpeg + conversões
-│   ├── ui_convert.py           # separador "Conversão"
-│   ├── ui_deps.py              # separador "Instalador de Dependências"
-│   └── app.py                  # janela principal
-├── assets/
-│   ├── app_icon.svg            # ícone vetorial (fonte)
-│   ├── logo_horizontal.svg     # logótipo vetorial (fonte)
-│   ├── app.ico                 # gerado (16/32/48/256)
-│   └── logo.png                # gerado (UI)
-├── scripts/
-│   └── build_assets.py         # SVG -> ICO/PNG
-├── build.py                    # build PyInstaller
-├── build.bat                   # build (Windows, 1 clique)
-├── installer.iss               # instalador Inno Setup
-├── requirements.txt
-└── README.md
+├── CMakeLists.txt / CMakePresets.json
+├── src/
+│   ├── main.cpp, MainWindow.*          # app e janela principal
+│   ├── WinDark.*                       # integração Windows
+│   ├── core/                           # motor
+│   │   ├── Settings, Tools, Probe
+│   │   ├── Codecs                      # definições de codec + estimativa
+│   │   ├── Job, JobRunner, Queue       # fila e execução (QProcess/ffmpeg)
+│   └── ui/ProgressDelegate.*           # barra de progresso na fila
+├── resources/  theme.qss, resources.qrc, app.rc
+├── assets/     logo, ícone, favicons
+├── scripts/    build.cmd, deploy.cmd
+└── installer.iss
 ```
 
----
+## Capturas de ecrã
 
-## 1. Requisitos
-
-- **Windows 10/11 (x64)**
-- **Python 3.9+** (para desenvolvimento/compilação) — <https://www.python.org>
-- **FFmpeg** — instalável a partir da própria app (separador *Instalador de
-  Dependências*), por `winget`, ou colocado em `deps\ffmpeg.exe`.
-- **Encoder/CLI NotchLC** — opcional; ver secção 6.
-- **Inno Setup 6.x** (para gerar o instalador) — <https://jrsoftware.org/isinfo.php>
-
-Instalar as dependências Python:
-
-```bat
-python -m pip install -r requirements.txt
-```
-
----
-
-## 2. Executar a partir do código-fonte
-
-```bat
-python main.py
-```
-
-Se `tkinterdnd2` estiver instalado, o arrastar-e-largar fica ativo; caso
-contrário a app funciona na mesma pelos botões.
-
----
-
-## 3. Gerar os assets (SVG → `.ico` / `.png`)
-
-Os ficheiros `assets/app.ico` e `assets/logo.png` já vêm gerados, mas podem
-ser recriados a partir dos SVG a qualquer momento:
-
-```bat
-python scripts/build_assets.py
-```
-
-O script tenta vários motores de rasterização por ordem: **cairosvg** →
-**svglib + reportlab** (puro Python, recomendado em Windows) → CLI externa
-(`rsvg-convert` / `resvg` / `inkscape`). Precisa sempre de **Pillow** para
-montar o `.ico` multi-resolução.
-
----
-
-## 4. Compilar o executável (PyInstaller)
-
-Opção simples (Windows):
-
-```bat
-build.bat
-```
-
-Ou manualmente:
-
-```bat
-python build.py
-```
-
-Isto gera os assets e empacota tudo num único **`dist\SmartEncoder.exe`**
-(`--onefile --windowed`), com o ícone próprio e a pasta `assets` incluída.
-Se existir uma pasta `deps\` (ex.: `deps\ffmpeg.exe`), é incluída no
-executável automaticamente.
-
-Comando PyInstaller equivalente:
-
-```bat
-pyinstaller --onefile --windowed --name SmartEncoder ^
-  --icon=assets/app.ico ^
-  --add-data "assets;assets" ^
-  --collect-all tkinterdnd2 ^
-  main.py
-```
-
----
-
-## 5. Criar o instalador (Inno Setup)
-
-1. Compilar primeiro o `dist\SmartEncoder.exe` (secção 4).
-2. Abrir **`installer.iss`** no Inno Setup Compiler e carregar em **Build**
-   (ou `ISCC.exe installer.iss`).
-3. O instalador final fica em `installer_output\SmartEncoder-Setup-1.0.0.exe`.
-
-O instalador cria atalhos no **Menu Iniciar** e, opcionalmente, no **Ambiente
-de Trabalho**, e tem uma tarefa opcional para instalar o FFmpeg via `winget`
-(silenciosa, não aborta se já existir ou não houver internet). Para incluir
-binários próprios no instalador, coloca-os em `deps\` antes de compilar.
-
----
-
-## 6. Encoder NotchLC
-
-O FFmpeg **não codifica NotchLC** nativamente. No separador *Instalador de
-Dependências* define:
-
-- **Executável do encoder** — o `.exe` da ferramenta/CLI NotchLC instalada;
-- **Template do comando** — com os placeholders `{notch}`, `{input}`,
-  `{output}` e `{ffmpeg}`. Por omissão:
-  `"{notch}" -i "{input}" -o "{output}"`.
-
-Sem encoder configurado, a app usa um **fallback seguro** em ffmpeg que
-produz um `.mov` **sem áudio** em ProRes (claramente identificado nos logs
-como *não sendo* NotchLC real), para o fluxo continuar a funcionar.
-
----
-
-## 7. Utilização
-
-1. Separador **Conversão**: arrasta vídeos ou pastas para a lista (ou usa os
-   botões *Adicionar Vídeos* / *Adicionar Pasta*).
-2. Escolhe a pasta de saída (criada automaticamente se não existir) e as
-   opções de áudio (*Sample Rate* e *Bit Depth*).
-3. Carrega em **Converter**. Acompanha o progresso e os logs; podes
-   **Cancelar** a qualquer momento.
-
-A configuração (caminhos do FFmpeg/Notch, opções de áudio) é guardada em
-`%APPDATA%\SmartEncoder\config.json`.
+| Conversão (multi-codec) | Definições |
+|-------------------------|------------|
+| ![Conversão](assets/screenshots/convert.png) | ![Definições](assets/screenshots/settings.png) |

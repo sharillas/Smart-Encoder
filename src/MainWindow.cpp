@@ -9,8 +9,10 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPixmap>
 #include <QMimeData>
 #include <QPlainTextEdit>
 #include <QProgressBar>
@@ -48,6 +50,7 @@ MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
     setWindowTitle(QStringLiteral("Smart Encoder"));
+    setWindowIcon(QIcon(QStringLiteral(":/app.ico")));
     resize(1180, 760);
     setMinimumSize(1000, 660);
     setAcceptDrops(true);
@@ -123,14 +126,22 @@ QWidget *MainWindow::buildHeader()
     lay->setContentsMargins(18, 14, 18, 14);
     lay->setSpacing(14);
 
-    auto *wordmark = new QLabel(QStringLiteral("SMART<span style='color:#2dd4bf'>ENCODER</span>"));
-    wordmark->setObjectName(QStringLiteral("wordmark"));
-    wordmark->setTextFormat(Qt::RichText);
+    QPixmap logo(QStringLiteral(":/logo.png"));
+    if (!logo.isNull()) {
+        auto *logoLbl = new QLabel;
+        logoLbl->setPixmap(logo.scaledToHeight(38, Qt::SmoothTransformation));
+        lay->addWidget(logoLbl);
+    } else {
+        auto *wordmark = new QLabel(
+            QStringLiteral("SMART<span style='color:#2dd4bf'>ENCODER</span>"));
+        wordmark->setObjectName(QStringLiteral("wordmark"));
+        wordmark->setTextFormat(Qt::RichText);
+        lay->addWidget(wordmark);
+    }
 
-    auto *sub = new QLabel(QStringLiteral("TRANSCODE · NOTCHLC + WAV"));
+    auto *sub = new QLabel(QStringLiteral("TRANSCODE · MULTI-CODEC + WAV"));
     sub->setObjectName(QStringLiteral("subLabel"));
 
-    lay->addWidget(wordmark);
     lay->addWidget(sub);
     lay->addStretch(1);
     return header;
