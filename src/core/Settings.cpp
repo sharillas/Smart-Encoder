@@ -1,0 +1,36 @@
+#include "Settings.h"
+
+Settings &Settings::instance()
+{
+    static Settings s;
+    return s;
+}
+
+Settings::Settings()
+    : m_s(QStringLiteral("Smart"), QStringLiteral("Smart Encoder"))
+{
+}
+
+QString Settings::ffmpegPath() const { return m_s.value("ffmpegPath").toString(); }
+void Settings::setFfmpegPath(const QString &v) { m_s.setValue("ffmpegPath", v); }
+
+QString Settings::ffprobePath() const { return m_s.value("ffprobePath").toString(); }
+void Settings::setFfprobePath(const QString &v) { m_s.setValue("ffprobePath", v); }
+
+QString Settings::notchProcessor() const { return m_s.value("notchProcessor").toString(); }
+void Settings::setNotchProcessor(const QString &v) { m_s.setValue("notchProcessor", v); }
+
+int Settings::notchQuality() const { return m_s.value("notchQuality", 500).toInt(); }
+void Settings::setNotchQuality(int v) { m_s.setValue("notchQuality", v); }
+
+QString Settings::outputDir() const { return m_s.value("outputDir").toString(); }
+void Settings::setOutputDir(const QString &v) { m_s.setValue("outputDir", v); }
+
+QString Settings::sampleRate() const { return m_s.value("sampleRate", "48000").toString(); }
+void Settings::setSampleRate(const QString &v) { m_s.setValue("sampleRate", v); }
+
+QString Settings::bitDepth() const { return m_s.value("bitDepth", "pcm_s24le").toString(); }
+void Settings::setBitDepth(const QString &v) { m_s.setValue("bitDepth", v); }
+
+QString Settings::lastInputDir() const { return m_s.value("lastInputDir").toString(); }
+void Settings::setLastInputDir(const QString &v) { m_s.setValue("lastInputDir", v); }
