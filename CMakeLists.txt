@@ -28,6 +28,10 @@ set(SE_SOURCES
     resources/resources.qrc
 )
 
+if(WIN32)
+    list(APPEND SE_SOURCES resources/app.rc)
+endif()
+
 set(SE_HEADERS
     src/MainWindow.h
     src/WinDark.h

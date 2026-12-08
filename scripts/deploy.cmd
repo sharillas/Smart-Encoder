@@ -1,0 +1,25 @@
+@echo off
+REM Deploy do Smart Encoder: build + windeployqt + FFmpeg -> dist\SmartEncoder
+setlocal
+set QTDIR=H:\Tools\Qt\6.8.3\msvc2022_64
+set ROOT=H:\Smart Encoder
+set APP=%ROOT%\dist\SmartEncoder
+set FFSRC=H:\Smart-Player\third_party\ffmpeg\bin
+
+call "%ROOT%\scripts\build.cmd"
+
+echo === a preparar pasta dist ===
+if exist "%APP%" rmdir /S /Q "%APP%"
+mkdir "%APP%"
+copy /Y "%ROOT%\build\SmartEncoder.exe" "%APP%\" >nul
+
+echo === windeployqt ===
+"%QTDIR%\bin\windeployqt.exe" --release --no-translations --no-system-d3d-compiler --no-opengl-sw --compiler-runtime "%APP%\SmartEncoder.exe"
+
+echo === FFmpeg embutido ===
+mkdir "%APP%\ffmpeg\bin"
+xcopy /Y /E "%FFSRC%\*" "%APP%\ffmpeg\bin\" >nul
+
+echo === DEPLOY_DONE: %APP% ===
+dir /B "%APP%"
+endlocal
