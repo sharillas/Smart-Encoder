@@ -3,6 +3,15 @@
 </p>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white" alt="C++17">
+  <img src="https://img.shields.io/badge/Qt-6.8-41CD52?logo=qt&logoColor=white" alt="Qt 6.8">
+  <img src="https://img.shields.io/badge/CMake%20%2B%20Ninja-064F8C?logo=cmake&logoColor=white" alt="CMake + Ninja">
+  <img src="https://img.shields.io/badge/FFmpeg-embutido-007808?logo=ffmpeg&logoColor=white" alt="FFmpeg">
+  <img src="https://img.shields.io/badge/Windows-x64-0078D6?logo=windows&logoColor=white" alt="Windows x64">
+  <img src="https://img.shields.io/github/v/release/sharillas/Smart-Encoder?label=release" alt="Release">
+</p>
+
+<p align="center">
   Transcoder nativo para Windows (C++/Qt) para codecs de media server e de entrega,
   com extração do áudio para um <code>.wav</code> separado.<br>
   Alternativa livre e robusta, ao estilo do Adobe Media Encoder.
