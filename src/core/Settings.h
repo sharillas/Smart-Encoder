@@ -15,6 +15,12 @@ public:
     QString ffprobePath() const;
     void setFfprobePath(const QString &v);
 
+    QString codec() const;                   // id do codec de saida (ver Codecs)
+    void setCodec(const QString &v);
+
+    QString quality() const;                 // "normal" | "medium" | "high"
+    void setQuality(const QString &v);
+
     QString notchProcessor() const;         // NotchLC Processor (APT) .exe
     void setNotchProcessor(const QString &v);
 

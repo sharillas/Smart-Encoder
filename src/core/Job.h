@@ -2,6 +2,8 @@
 
 #include <QString>
 
+#include "Probe.h"
+
 enum class JobState {
     Pending,
     Running,
@@ -17,4 +19,6 @@ struct Job {
     QString message;          // estado legivel / erro
     QString wavOut;
     QString movOut;
+    MediaInfo info;           // sondado ao adicionar (para estimativa e motor)
+    bool probed = false;
 };

@@ -4,7 +4,10 @@
 #include <QDirIterator>
 #include <QFileInfo>
 
+#include "Codecs.h"
 #include "JobRunner.h"
+#include "Probe.h"
+#include "Settings.h"
 #include "Tools.h"
 
 Queue::Queue(QObject *parent) : QAbstractTableModel(parent)
@@ -114,10 +117,20 @@ int Queue::addFile(const QString &path)
     if (m_seen.contains(key))
         return 0;
     m_seen.append(key);
-    const int row = m_jobs.size();
-    beginInsertRows({}, row, row);
+
     Job j;
     j.input = QFileInfo(path).absoluteFilePath();
+    // Sonda a media ao adicionar (para a estimativa e para o motor).
+    const Settings &cfg = Settings::instance();
+    const QString ff = Tools::resolve("ffmpeg", cfg.ffmpegPath());
+    const QString fp = Tools::resolve("ffprobe", cfg.ffprobePath());
+    if (!ff.isEmpty()) {
+        j.info = Probe::info(fp, ff, j.input);
+        j.probed = true;
+    }
+
+    const int row = m_jobs.size();
+    beginInsertRows({}, row, row);
     m_jobs.append(j);
     endInsertRows();
     return 1;
@@ -173,6 +186,8 @@ void Queue::start(const QString &outputDir)
     if (m_running || m_jobs.isEmpty())
         return;
     m_outDir = outputDir;
+    m_codec = Settings::instance().codec();
+    m_quality = Settings::instance().quality();
     m_stop = false;
     m_okCount = 0;
     m_current = -1;
@@ -200,7 +215,8 @@ void Queue::runNext()
     m_current = next;
     setJobState(m_current, JobState::Running);
     emit overallProgress(m_current, m_jobs.size());
-    m_runner->start(m_jobs[m_current].input, m_outDir);
+    m_runner->start(m_jobs[m_current].input, m_outDir, m_jobs[m_current].info,
+                    m_codec, m_quality);
 }
 
 void Queue::cancel()
@@ -209,4 +225,33 @@ void Queue::cancel()
         return;
     m_stop = true;
     m_runner->cancel();
+}
+
+void Queue::estimate(const QString &codecId, const QString &qualityId,
+                     double &audioMB, double &videoMB) const
+{
+    audioMB = 0.0;
+    videoMB = 0.0;
+
+    const Settings &cfg = Settings::instance();
+    const QString bd = cfg.bitDepth();
+    int bytesPerSample = 3;
+    if (bd == "pcm_s16le") bytesPerSample = 2;
+    else if (bd == "pcm_s32le") bytesPerSample = 4;
+    const double sr = cfg.sampleRate().toDouble();
+    const Quality q = Codecs::qualityFromId(qualityId);
+
+    // Codec efetivo para a estimativa (fallbacks).
+    QString eff = codecId;
+    if (codecId == "notchlc") eff = "prores_hq";
+    else if (codecId == "av2") eff = "av1";
+
+    for (const Job &j : m_jobs) {
+        const double dur = j.info.duration > 0 ? j.info.duration : 0.0;
+        if (dur <= 0.0)
+            continue;
+        audioMB += sr * bytesPerSample * 2.0 * dur / 1e6;
+        const double mbps = Codecs::bitrateMbps(eff, q, j.info.width, j.info.height, j.info.fps);
+        videoMB += mbps * dur / 8.0;
+    }
 }

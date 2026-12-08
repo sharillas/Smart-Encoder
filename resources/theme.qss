@@ -118,6 +118,7 @@ QLineEdit, QComboBox, QSpinBox, QPlainTextEdit {
     border: 1px solid #333a49;
     border-radius: 8px;
     padding: 7px 10px;
+    min-height: 20px;
     selection-background-color: #2dd4bf;
     selection-color: #0b0d12;
 }

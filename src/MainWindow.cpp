@@ -15,8 +15,8 @@
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QShowEvent>
-#include <QSlider>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QStyle>
@@ -25,6 +25,7 @@
 #include <QVBoxLayout>
 
 #include "WinDark.h"
+#include "core/Codecs.h"
 #include "core/Queue.h"
 #include "core/Settings.h"
 #include "core/Tools.h"
@@ -225,9 +226,35 @@ QWidget *MainWindow::buildSettingsPanel()
     outRow->addWidget(outBtn);
     lay->addLayout(outRow);
 
+    // --- Codec de saida ---
+    lay->addSpacing(6);
+    lay->addWidget(sectionLabel(QStringLiteral("CODEC DE SAIDA")));
+    m_codecCombo = new QComboBox;
+    for (const CodecInfo &c : Codecs::all()) {
+        QString label = c.name;
+        if (c.alpha)
+            label += QStringLiteral("  • alpha");
+        m_codecCombo->addItem(label, c.id);
+    }
+    lay->addWidget(m_codecCombo);
+
+    auto *qRow = new QHBoxLayout;
+    qRow->addWidget(new QLabel(QStringLiteral("Qualidade")));
+    m_qualCombo = new QComboBox;
+    m_qualCombo->addItem(QStringLiteral("Normal"), "normal");
+    m_qualCombo->addItem(QStringLiteral("Medium"), "medium");
+    m_qualCombo->addItem(QStringLiteral("High"), "high");
+    qRow->addWidget(m_qualCombo, 1);
+    lay->addLayout(qRow);
+
+    m_estLabel = new QLabel(QStringLiteral("Estimativa: —"));
+    m_estLabel->setProperty("role", "muted");
+    m_estLabel->setWordWrap(true);
+    lay->addWidget(m_estLabel);
+
     // --- Audio ---
     lay->addSpacing(6);
-    lay->addWidget(sectionLabel(QStringLiteral("AUDIO")));
+    lay->addWidget(sectionLabel(QStringLiteral("AUDIO (.wav separado)")));
     auto *grid = new QGridLayout;
     grid->setHorizontalSpacing(10);
     grid->setVerticalSpacing(8);
@@ -244,35 +271,24 @@ QWidget *MainWindow::buildSettingsPanel()
     grid->setColumnStretch(1, 1);
     lay->addLayout(grid);
 
-    // --- NotchLC ---
+    // --- Dependencias / NotchLC ---
     lay->addSpacing(6);
-    lay->addWidget(sectionLabel(QStringLiteral("NOTCHLC")));
+    lay->addWidget(sectionLabel(QStringLiteral("DEPENDENCIAS")));
     m_ffmpegStatus = new QLabel;
     lay->addWidget(m_ffmpegStatus);
 
-    lay->addWidget(new QLabel(QStringLiteral("NotchLC Processor (APT)")));
+    lay->addWidget(new QLabel(QStringLiteral("NotchLC Processor / APT (opcional)")));
     auto *notchRow = new QHBoxLayout;
     m_notchEdit = new QLineEdit;
-    m_notchEdit->setPlaceholderText(QStringLiteral("NotchLCProcessor.exe (opcional)"));
+    m_notchEdit->setPlaceholderText(QStringLiteral("NotchLCProcessor.exe (licenca Notch)"));
     auto *notchBtn = new QPushButton(QStringLiteral("PROCURAR"));
     notchRow->addWidget(m_notchEdit, 1);
     notchRow->addWidget(notchBtn);
     lay->addLayout(notchRow);
 
-    auto *qRow = new QHBoxLayout;
-    qRow->addWidget(new QLabel(QStringLiteral("Qualidade")));
-    m_qualSlider = new QSlider(Qt::Horizontal);
-    m_qualSlider->setRange(0, 1000);
-    m_qualVal = new QLabel(QStringLiteral("500"));
-    m_qualVal->setProperty("role", "muted");
-    m_qualVal->setMinimumWidth(36);
-    qRow->addWidget(m_qualSlider, 1);
-    qRow->addWidget(m_qualVal);
-    lay->addLayout(qRow);
-
     auto *hint = new QLabel(QStringLiteral(
-        "Sem NotchLC Processor, o video sai em fallback de alta qualidade "
-        "(ProRes), sempre sem audio. O audio vai sempre para um .wav separado."));
+        "O audio vai sempre para um .wav separado. NotchLC e AV2 usam fallback "
+        "quando nao ha encoder disponivel; o HAP e a alternativa livre com alpha."));
     hint->setProperty("role", "dim");
     hint->setWordWrap(true);
     lay->addWidget(hint);
@@ -282,21 +298,61 @@ QWidget *MainWindow::buildSettingsPanel()
     // Ligacoes.
     connect(outBtn, &QPushButton::clicked, this, &MainWindow::chooseOutput);
     connect(notchBtn, &QPushButton::clicked, this, &MainWindow::chooseNotch);
-    connect(m_qualSlider, &QSlider::valueChanged, this, [this](int v) {
-        m_qualVal->setText(QString::number(v));
-        Settings::instance().setNotchQuality(v);
+    connect(m_codecCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this](int) { onCodecChanged(); });
+    connect(m_qualCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+        Settings::instance().setQuality(m_qualCombo->currentData().toString());
+        updateEstimate();
     });
-    connect(m_srCombo, &QComboBox::currentTextChanged, this,
-            [](const QString &v) { Settings::instance().setSampleRate(v); });
-    connect(m_bdCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
-            [this](int) { Settings::instance().setBitDepth(m_bdCombo->currentData().toString()); });
+    connect(m_srCombo, &QComboBox::currentTextChanged, this, [this](const QString &v) {
+        Settings::instance().setSampleRate(v);
+        updateEstimate();
+    });
+    connect(m_bdCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+        Settings::instance().setBitDepth(m_bdCombo->currentData().toString());
+        updateEstimate();
+    });
     connect(m_outEdit, &QLineEdit::editingFinished, this,
             [this] { Settings::instance().setOutputDir(m_outEdit->text()); });
     connect(m_notchEdit, &QLineEdit::editingFinished, this, [this] {
         Settings::instance().setNotchProcessor(m_notchEdit->text());
     });
 
-    return panel;
+    auto *scroll = new QScrollArea;
+    scroll->setObjectName(QStringLiteral("settingsScroll"));
+    scroll->setWidget(panel);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setMinimumWidth(380);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    return scroll;
+}
+
+void MainWindow::onCodecChanged()
+{
+    const QString id = m_codecCombo->currentData().toString();
+    Settings::instance().setCodec(id);
+    const CodecInfo *ci = Codecs::find(id);
+    m_qualCombo->setEnabled(ci && ci->honorsQuality);
+    updateEstimate();
+}
+
+void MainWindow::updateEstimate()
+{
+    if (!m_estLabel || !m_codecCombo || !m_qualCombo)
+        return;
+    if (m_queue->count() == 0) {
+        m_estLabel->setText(QStringLiteral("Estimativa: —"));
+        return;
+    }
+    double a = 0.0, v = 0.0;
+    m_queue->estimate(m_codecCombo->currentData().toString(),
+                      m_qualCombo->currentData().toString(), a, v);
+    m_estLabel->setText(
+        QStringLiteral("Estimativa: audio ~%1 MB  ·  video ~%2 MB  (total ~%3 MB)")
+            .arg(a, 0, 'f', a < 100 ? 1 : 0)
+            .arg(v, 0, 'f', v < 100 ? 1 : 0)
+            .arg(a + v, 0, 'f', 0));
 }
 
 QWidget *MainWindow::buildActionsBar()
@@ -340,12 +396,15 @@ void MainWindow::loadSettings()
 {
     const Settings &c = Settings::instance();
     m_outEdit->setText(c.outputDir());
+    int cdi = m_codecCombo->findData(c.codec());
+    m_codecCombo->setCurrentIndex(cdi >= 0 ? cdi : 0);
+    int qi = m_qualCombo->findData(c.quality());
+    m_qualCombo->setCurrentIndex(qi >= 0 ? qi : 1);
     m_srCombo->setCurrentText(c.sampleRate());
     int bdi = m_bdCombo->findData(c.bitDepth());
     m_bdCombo->setCurrentIndex(bdi >= 0 ? bdi : 1);
     m_notchEdit->setText(c.notchProcessor());
-    m_qualSlider->setValue(c.notchQuality());
-    m_qualVal->setText(QString::number(c.notchQuality()));
+    onCodecChanged();
 }
 
 void MainWindow::refreshFfmpegStatus()
@@ -366,6 +425,7 @@ void MainWindow::refreshCount()
 {
     const int n = m_queue->count();
     m_countLabel->setText(QStringLiteral("%1 ficheiro%2").arg(n).arg(n == 1 ? "" : "s"));
+    updateEstimate();
 }
 
 void MainWindow::enqueue(const QStringList &paths)
@@ -429,8 +489,9 @@ void MainWindow::startConvert()
     Settings::instance().setOutputDir(out);
     Settings::instance().setSampleRate(m_srCombo->currentText());
     Settings::instance().setBitDepth(m_bdCombo->currentData().toString());
+    Settings::instance().setCodec(m_codecCombo->currentData().toString());
+    Settings::instance().setQuality(m_qualCombo->currentData().toString());
     Settings::instance().setNotchProcessor(m_notchEdit->text());
-    Settings::instance().setNotchQuality(m_qualSlider->value());
 
     m_log->clear();
     m_log->appendPlainText(QStringLiteral("== Inicio: %1 ficheiro(s) ==").arg(m_queue->count()));

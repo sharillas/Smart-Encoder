@@ -37,6 +37,10 @@ public:
 
     bool isRunning() const { return m_running; }
 
+    // Estimativa total (MB) de audio e video para um codec/qualidade.
+    void estimate(const QString &codecId, const QString &qualityId,
+                  double &audioMB, double &videoMB) const;
+
 public slots:
     void start(const QString &outputDir);
     void cancel();
@@ -56,6 +60,8 @@ private:
     QList<QString> m_seen;         // normalizados, para dedup
     JobRunner *m_runner = nullptr;
     QString m_outDir;
+    QString m_codec;
+    QString m_quality;
     int m_current = -1;
     bool m_running = false;
     bool m_stop = false;

@@ -21,6 +21,7 @@ set(SE_SOURCES
     src/core/Settings.cpp
     src/core/Tools.cpp
     src/core/Probe.cpp
+    src/core/Codecs.cpp
     src/core/JobRunner.cpp
     src/core/Queue.cpp
     src/ui/ProgressDelegate.cpp
@@ -33,6 +34,7 @@ set(SE_HEADERS
     src/core/Settings.h
     src/core/Tools.h
     src/core/Probe.h
+    src/core/Codecs.h
     src/core/Job.h
     src/core/JobRunner.h
     src/core/Queue.h

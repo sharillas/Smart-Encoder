@@ -5,7 +5,6 @@
 class QTableView;
 class QLineEdit;
 class QComboBox;
-class QSlider;
 class QLabel;
 class QProgressBar;
 class QPushButton;
@@ -39,6 +38,8 @@ private:
     void chooseNotch();
     void refreshFfmpegStatus();
     void refreshCount();
+    void updateEstimate();
+    void onCodecChanged();
     void startConvert();
     void cancelConvert();
     void setRunning(bool running);
@@ -48,11 +49,12 @@ private:
     QTableView *m_table = nullptr;
 
     QLineEdit *m_outEdit = nullptr;
+    QComboBox *m_codecCombo = nullptr;
+    QComboBox *m_qualCombo = nullptr;
     QComboBox *m_srCombo = nullptr;
     QComboBox *m_bdCombo = nullptr;
     QLineEdit *m_notchEdit = nullptr;
-    QSlider *m_qualSlider = nullptr;
-    QLabel *m_qualVal = nullptr;
+    QLabel *m_estLabel = nullptr;
     QLabel *m_ffmpegStatus = nullptr;
     QLabel *m_countLabel = nullptr;
 

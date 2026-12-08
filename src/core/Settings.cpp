@@ -17,6 +17,12 @@ void Settings::setFfmpegPath(const QString &v) { m_s.setValue("ffmpegPath", v); 
 QString Settings::ffprobePath() const { return m_s.value("ffprobePath").toString(); }
 void Settings::setFfprobePath(const QString &v) { m_s.setValue("ffprobePath", v); }
 
+QString Settings::codec() const { return m_s.value("codec", "hap").toString(); }
+void Settings::setCodec(const QString &v) { m_s.setValue("codec", v); }
+
+QString Settings::quality() const { return m_s.value("quality", "medium").toString(); }
+void Settings::setQuality(const QString &v) { m_s.setValue("quality", v); }
+
 QString Settings::notchProcessor() const { return m_s.value("notchProcessor").toString(); }
 void Settings::setNotchProcessor(const QString &v) { m_s.setValue("notchProcessor", v); }
 
