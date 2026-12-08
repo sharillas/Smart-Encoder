@@ -241,17 +241,21 @@ void Queue::estimate(const QString &codecId, const QString &qualityId,
     const double sr = cfg.sampleRate().toDouble();
     const Quality q = Codecs::qualityFromId(qualityId);
 
-    // Codec efetivo para a estimativa (fallbacks).
+    // Codec efetivo para a estimativa (so o AV2 usa fallback; NotchLC/DXV/TIFF tem estimador proprio).
     QString eff = codecId;
-    if (codecId == "notchlc") eff = "prores_hq";
-    else if (codecId == "av2") eff = "av1";
+    if (codecId == "av2") eff = "av1";
+
+    // fps de saida (afeta o tamanho do video: mais frames = mais dados).
+    const QString ofps = cfg.outputFps();
+    const bool fpsOverride = (ofps != QLatin1String("original"));
 
     for (const Job &j : m_jobs) {
         const double dur = j.info.duration > 0 ? j.info.duration : 0.0;
         if (dur <= 0.0)
             continue;
         audioMB += sr * bytesPerSample * 2.0 * dur / 1e6;
-        const double mbps = Codecs::bitrateMbps(eff, q, j.info.width, j.info.height, j.info.fps);
+        const double fps = fpsOverride ? ofps.toDouble() : j.info.fps;
+        const double mbps = Codecs::bitrateMbps(eff, q, j.info.width, j.info.height, fps);
         videoMB += mbps * dur / 8.0;
     }
 }

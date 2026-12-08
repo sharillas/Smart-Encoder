@@ -2,6 +2,7 @@
 build/
 dist/
 installer_output/
+third_party/
 
 # Dados de trabalho / temporários
 _demo/

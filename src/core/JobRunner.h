@@ -47,6 +47,7 @@ private:
     QString m_ffmpeg, m_ffprobe;
     QString m_input, m_outDir, m_base, m_wav, m_mov;
     QString m_sampleRate, m_bitDepth;
+    QString m_outFps;                  // vazio = manter fps original
     QString m_codec, m_effCodec;
     Quality m_quality = Quality::Medium;
     MediaInfo m_info;

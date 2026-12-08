@@ -52,7 +52,9 @@ tamanho**, consola de logs e **FFmpeg embutido** (nada para instalar à parte).
 
 Qualidade em três níveis simples: **Normal / Medium / High** (HAP, DXV, NotchLC e a
 Sequência TIFF usam a sua qualidade/formato nativo, pelo que o seletor não se aplica a
-estes). Áudio `.wav` configurável (Sample Rate 48/44.1/96 kHz, Bit Depth 16/24/32-bit).
+estes). **FPS de saída** opcional (Original / 24 / 25 / 30 / 50 / 60) para todos os codecs
+— converte o frame rate duplicando/descartando frames (mantém a duração). Áudio `.wav`
+configurável (Sample Rate 48/44.1/96 kHz, Bit Depth 16/24/32-bit).
 
 > **NotchLC nativo (sem Adobe):** o Smart Encoder codifica NotchLC diretamente pelo codec
 > oficial da Notch (plugin QuickTime/AVI, `NotchLCCodec.dll`) através da API *Video for
@@ -68,10 +70,10 @@ estes). Áudio `.wav` configurável (Sample Rate 48/44.1/96 kHz, Bit Depth 16/24
 
 ## Instalação
 
-Descarrega e corre **`SmartEncoder-Setup-2.2.0.exe`** (nas Releases). Instala a app com o
-FFmpeg já embutido, cria atalhos no Menu Iniciar e, opcionalmente, no Ambiente de Trabalho.
-O instalador inclui, como componente opcional, o **codec NotchLC** (plugin QuickTime/AVI da
-Notch) necessário para a exportação NotchLC nativa.
+Descarrega e corre **`SmartEncoder-Setup-2.3.0.exe`** (nas Releases). Instala a app com o
+**FFmpeg** e o **yt-dlp** já embutidos, cria atalhos no Menu Iniciar e, opcionalmente, no
+Ambiente de Trabalho. O instalador inclui, como componente opcional, o **codec NotchLC**
+(plugin QuickTime/AVI da Notch) necessário para a exportação NotchLC nativa.
 
 ## Utilização
 
@@ -82,6 +84,16 @@ Notch) necessário para a exportação NotchLC nativa.
 Saídas: HAP/NotchLC geram `<nome>_<codec>.mov` (vídeo sem áudio) + `<nome>.wav`. Nos outros
 codecs, por defeito gera-se um único `<nome>_<codec>.<ext>` com áudio embebido (ou vídeo +
 `.wav` se escolheres o modo separado).
+
+## Download (YouTube, Vimeo, Instagram…)
+
+O separador **Download** usa o `yt-dlp` (embutido) com o FFmpeg incluído para descarregar de
+YouTube, Vimeo, Instagram e 1000+ sites. Cola um ou mais URLs (um por linha), escolhe o
+formato — **vídeo + áudio (.mp4)**, **só áudio (.wav)** ou **só vídeo** — e a pasta. Os
+ficheiros descarregados são **adicionados automaticamente à fila de conversão**.
+
+> Usa apenas para conteúdo a que tens direito, respeitando os termos de cada plataforma.
+> Conteúdo privado (ex.: Instagram) pode exigir início de sessão.
 
 ## Roadmap (próximas versões)
 
@@ -104,9 +116,11 @@ scripts\build.cmd
 :: Deploy autónomo (exe + DLLs do Qt + FFmpeg) -> dist\SmartEncoder
 scripts\deploy.cmd
 
-:: Instalador (Inno Setup) -> installer_output\SmartEncoder-Setup-2.1.0.exe
+:: Instalador (Inno Setup) -> installer_output\SmartEncoder-Setup-2.3.0.exe
 ISCC.exe installer.iss
 ```
+
+> O deploy embute o FFmpeg e o `yt-dlp` (em `third_party/yt-dlp/yt-dlp.exe`).
 
 ### Estrutura
 
@@ -120,6 +134,7 @@ Smart Encoder/
 │   │   ├── Settings, Tools, Probe
 │   │   ├── Codecs                      # definições de codec + estimativa
 │   │   ├── Job, JobRunner, Queue       # fila e execução (QProcess/ffmpeg)
+│   │   ├── Downloader                  # yt-dlp (YouTube/Vimeo/…) -> fila
 │   └── ui/ProgressDelegate.*           # barra de progresso na fila
 ├── tools/notchlc/se_notchlc.cpp        # helper nativo NotchLC (VfW/ICCompress)
 ├── resources/  theme.qss, resources.qrc, app.rc

@@ -19,6 +19,12 @@ QString notchHelper();
 // VfW NotchLC instalado). Resultado em cache no primeiro uso.
 bool notchNativeAvailable();
 
+// Caminho para o yt-dlp.exe (junto ao exe), ou vazio se ausente.
+QString ytdlp();
+
+// Pasta do ffmpeg embutido (para --ffmpeg-location do yt-dlp), ou vazio.
+QString ffmpegDir();
+
 // Extensoes de video suportadas (com ponto, minusculas).
 const QStringList &videoExtensions();
 

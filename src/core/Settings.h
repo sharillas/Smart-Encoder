@@ -39,6 +39,15 @@ public:
     QString audioMode() const;              // "embed" | "separate" (HAP/NotchLC forcam "separate")
     void setAudioMode(const QString &v);
 
+    QString outputFps() const;              // "original" | "24" | "25" | "30" | "50" | "60"
+    void setOutputFps(const QString &v);
+
+    QString downloadDir() const;            // pasta de downloads (yt-dlp)
+    void setDownloadDir(const QString &v);
+
+    QString downloadFormat() const;         // "both" | "audio" | "video"
+    void setDownloadFormat(const QString &v);
+
     QString lastInputDir() const;
     void setLastInputDir(const QString &v);
 

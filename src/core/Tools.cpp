@@ -79,6 +79,30 @@ bool notchNativeAvailable()
     return cached == 1;
 }
 
+QString ytdlp()
+{
+    const QString base = appDir();
+    const QStringList candidates = {
+        base + "/yt-dlp/yt-dlp.exe",
+        base + "/yt-dlp.exe",
+        base + "/deps/yt-dlp.exe",
+    };
+    for (const QString &c : candidates) {
+        if (QFileInfo::exists(c))
+            return QDir::toNativeSeparators(c);
+    }
+    const QString inPath = QStandardPaths::findExecutable(QStringLiteral("yt-dlp"));
+    return inPath.isEmpty() ? QString() : inPath;
+}
+
+QString ffmpegDir()
+{
+    const QString ff = resolve(QStringLiteral("ffmpeg"));
+    if (ff.isEmpty())
+        return QString();
+    return QFileInfo(ff).absolutePath();
+}
+
 const QStringList &videoExtensions()
 {
     static const QStringList exts = {

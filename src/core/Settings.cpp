@@ -41,5 +41,14 @@ void Settings::setBitDepth(const QString &v) { m_s.setValue("bitDepth", v); }
 QString Settings::audioMode() const { return m_s.value("audioMode", "embed").toString(); }
 void Settings::setAudioMode(const QString &v) { m_s.setValue("audioMode", v); }
 
+QString Settings::outputFps() const { return m_s.value("outputFps", "original").toString(); }
+void Settings::setOutputFps(const QString &v) { m_s.setValue("outputFps", v); }
+
+QString Settings::downloadDir() const { return m_s.value("downloadDir").toString(); }
+void Settings::setDownloadDir(const QString &v) { m_s.setValue("downloadDir", v); }
+
+QString Settings::downloadFormat() const { return m_s.value("downloadFormat", "both").toString(); }
+void Settings::setDownloadFormat(const QString &v) { m_s.setValue("downloadFormat", v); }
+
 QString Settings::lastInputDir() const { return m_s.value("lastInputDir").toString(); }
 void Settings::setLastInputDir(const QString &v) { m_s.setValue("lastInputDir", v); }

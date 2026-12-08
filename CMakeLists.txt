@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(SmartEncoder VERSION 2.2.0 LANGUAGES CXX)
+project(SmartEncoder VERSION 2.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -23,6 +23,7 @@ set(SE_SOURCES
     src/core/Probe.cpp
     src/core/Codecs.cpp
     src/core/JobRunner.cpp
+    src/core/Downloader.cpp
     src/core/Queue.cpp
     src/ui/ProgressDelegate.cpp
     resources/resources.qrc
@@ -41,6 +42,7 @@ set(SE_HEADERS
     src/core/Codecs.h
     src/core/Job.h
     src/core/JobRunner.h
+    src/core/Downloader.h
     src/core/Queue.h
     src/ui/ProgressDelegate.h
 )

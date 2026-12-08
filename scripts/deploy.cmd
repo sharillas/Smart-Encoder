@@ -21,6 +21,10 @@ echo === FFmpeg embutido ===
 mkdir "%APP%\ffmpeg\bin"
 xcopy /Y /E "%FFSRC%\*" "%APP%\ffmpeg\bin\" >nul
 
+echo === yt-dlp embutido ===
+mkdir "%APP%\yt-dlp"
+copy /Y "%ROOT%\third_party\yt-dlp\yt-dlp.exe" "%APP%\yt-dlp\" >nul
+
 echo === DEPLOY_DONE: %APP% ===
 dir /B "%APP%"
 endlocal

@@ -28,6 +28,9 @@ void JobRunner::start(const QString &input, const QString &outputDir, const Medi
     m_ffprobe = Tools::resolve("ffprobe", cfg.ffprobePath());
     m_sampleRate = cfg.sampleRate();
     m_bitDepth = cfg.bitDepth();
+    m_outFps = cfg.outputFps();
+    if (m_outFps == QLatin1String("original"))
+        m_outFps.clear();
 
     if (m_ffmpeg.isEmpty()) {
         fail(QStringLiteral("FFmpeg nao encontrado."));
@@ -153,6 +156,8 @@ void JobRunner::startVideo()
         else
             args += {"-c:a", m_bitDepth, "-ar", m_sampleRate};
     }
+    if (!m_outFps.isEmpty())
+        args += {"-r", m_outFps};
     args += {"-progress", "pipe:1", "-nostats", m_mov};
 
     // Sem passo de audio separado -> o video ocupa toda a barra (0-100).
@@ -171,11 +176,13 @@ void JobRunner::startTiffSequence()
     emit log(QStringLiteral("   video -> %1\\  (sequencia TIFF, um .tiff por frame)")
                  .arg(QFileInfo(seqDir).fileName()));
 
-    const QStringList args = {
+    QStringList args = {
         "-y", "-i", m_input, "-an",
         "-c:v", "tiff", "-pix_fmt", "rgba",
-        "-progress", "pipe:1", "-nostats", pattern,
     };
+    if (!m_outFps.isEmpty())
+        args += {"-r", m_outFps};
+    args += {"-progress", "pipe:1", "-nostats", pattern};
     beginProcess(args, m_separateAudio ? 50 : 0, m_separateAudio ? 50 : 100);
 }
 
@@ -187,7 +194,9 @@ void JobRunner::startNotchVideo()
 
     const int W = m_info.width > 0 ? m_info.width : 1920;
     const int H = m_info.height > 0 ? m_info.height : 1080;
-    const double fps = m_info.fps > 0 ? m_info.fps : 25.0;
+    double fps = m_info.fps > 0 ? m_info.fps : 25.0;
+    if (!m_outFps.isEmpty())
+        fps = m_outFps.toDouble();   // fps de saida (frames sao duplicados/descartados)
     m_fpsN = qRound(fps * 1000.0);
     m_fpsD = 1000;
     m_totalFrames = (m_info.duration > 0 && fps > 0) ? m_info.duration * fps : 0.0;
@@ -212,7 +221,10 @@ void JobRunner::startNotchVideo()
         ts << "@echo off\r\n";
         ts << '"' << QDir::toNativeSeparators(m_ffmpeg) << '"'
            << " -nostdin -hide_banner -i \"" << QDir::toNativeSeparators(m_input) << "\""
-           << " -an -vf vflip -pix_fmt bgra -f rawvideo pipe:1 | "
+           << " -an -vf vflip -pix_fmt bgra";
+        if (!m_outFps.isEmpty())
+            ts << " -r " << m_outFps;   // converte o fps antes de alimentar o codec
+        ts << " -f rawvideo pipe:1 | "
            << '"' << QDir::toNativeSeparators(helper) << "\" "
            << W << ' ' << H << ' ' << m_fpsN << ' ' << m_fpsD << " 0 "
            << '"' << QDir::toNativeSeparators(m_tmpAvi) << "\"\r\n";

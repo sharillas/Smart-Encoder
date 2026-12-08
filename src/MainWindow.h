@@ -10,6 +10,7 @@ class QProgressBar;
 class QPushButton;
 class QPlainTextEdit;
 class Queue;
+class Downloader;
 
 // Janela principal do Smart Encoder (layout tipo Adobe Media Encoder).
 class MainWindow : public QMainWindow
@@ -28,10 +29,15 @@ protected:
 
 private:
     QWidget *buildHeader();
+    QWidget *buildConvertTab();
+    QWidget *buildDownloadTab();
     QWidget *buildQueuePanel();
     QWidget *buildSettingsPanel();
     QWidget *buildActionsBar();
     QWidget *buildLogPanel();
+
+    void startDownload();
+    void chooseDownloadDir();
 
     void addPaths(const QStringList &paths);
     void chooseOutput();
@@ -54,6 +60,7 @@ private:
     QComboBox *m_srCombo = nullptr;
     QComboBox *m_bdCombo = nullptr;
     QComboBox *m_audioModeCombo = nullptr;
+    QComboBox *m_fpsCombo = nullptr;
     QLabel *m_estLabel = nullptr;
     QLabel *m_ffmpegStatus = nullptr;
     QLabel *m_notchStatus = nullptr;
@@ -67,4 +74,14 @@ private:
     QPushButton *m_clearBtn = nullptr;
 
     QPlainTextEdit *m_log = nullptr;
+
+    // Separador Download (yt-dlp)
+    Downloader *m_downloader = nullptr;
+    QPlainTextEdit *m_urlEdit = nullptr;
+    QComboBox *m_dlFormatCombo = nullptr;
+    QLineEdit *m_dlOutEdit = nullptr;
+    QPushButton *m_dlBtn = nullptr;
+    QPushButton *m_dlCancelBtn = nullptr;
+    QProgressBar *m_dlProgress = nullptr;
+    QPlainTextEdit *m_dlLog = nullptr;
 };

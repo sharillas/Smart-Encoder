@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include <QComboBox>
+#include <QDir>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFileDialog>
@@ -22,12 +23,14 @@
 #include <QSplitter>
 #include <QStatusBar>
 #include <QStyle>
+#include <QTabWidget>
 #include <QTableView>
 #include <QUrl>
 #include <QVBoxLayout>
 
 #include "WinDark.h"
 #include "core/Codecs.h"
+#include "core/Downloader.h"
 #include "core/Queue.h"
 #include "core/Settings.h"
 #include "core/Tools.h"
@@ -64,23 +67,14 @@ MainWindow::MainWindow(QWidget *parent)
 
     root->addWidget(buildHeader());
 
-    auto *bodyWrap = new QWidget;
-    auto *bodyLay = new QVBoxLayout(bodyWrap);
-    bodyLay->setContentsMargins(16, 16, 16, 12);
-    bodyLay->setSpacing(12);
+    m_downloader = new Downloader(this);
 
-    auto *split = new QSplitter(Qt::Horizontal);
-    split->addWidget(buildQueuePanel());
-    split->addWidget(buildSettingsPanel());
-    split->setStretchFactor(0, 1);
-    split->setStretchFactor(1, 0);
-    split->setSizes({760, 380});
-    bodyLay->addWidget(split, 1);
+    auto *tabs = new QTabWidget;
+    tabs->setObjectName(QStringLiteral("tabs"));
+    tabs->addTab(buildConvertTab(), QStringLiteral("CONVERTER"));
+    tabs->addTab(buildDownloadTab(), QStringLiteral("DOWNLOAD"));
+    root->addWidget(tabs, 1);
 
-    bodyLay->addWidget(buildActionsBar());
-    bodyLay->addWidget(buildLogPanel());
-
-    root->addWidget(bodyWrap, 1);
     setCentralWidget(central);
     statusBar()->showMessage(QStringLiteral("Pronto."));
 
@@ -106,6 +100,36 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_queue, &QAbstractItemModel::rowsInserted, this, &MainWindow::refreshCount);
     connect(m_queue, &QAbstractItemModel::rowsRemoved, this, &MainWindow::refreshCount);
     connect(m_queue, &QAbstractItemModel::modelReset, this, &MainWindow::refreshCount);
+
+    // Sinais do downloader.
+    connect(m_downloader, &Downloader::log, this, [this](const QString &l) {
+        m_dlLog->appendPlainText(l);
+    });
+    connect(m_downloader, &Downloader::progress, this, [this](int p) {
+        m_dlProgress->setValue(p);
+    });
+    connect(m_downloader, &Downloader::finished, this,
+            [this](bool ok, const QStringList &files) {
+                m_dlBtn->setEnabled(true);
+                m_dlCancelBtn->setEnabled(false);
+                if (ok) {
+                    int added = 0;
+                    for (const QString &f : files) {
+                        if (Tools::isVideoFile(f))
+                            added += m_queue->addPath(f);
+                    }
+                    m_dlLog->appendPlainText(
+                        QStringLiteral("== Download concluido: %1 ficheiro(s); %2 adicionado(s) a fila ==")
+                            .arg(files.size()).arg(added));
+                    if (added > 0) {
+                        refreshCount();
+                        statusBar()->showMessage(
+                            QStringLiteral("%1 ficheiro(s) adicionados a fila de conversao.").arg(added));
+                    }
+                } else {
+                    m_dlLog->appendPlainText(QStringLiteral("== Download terminado com erros =="));
+                }
+            });
 }
 
 void MainWindow::showEvent(QShowEvent *e)
@@ -145,6 +169,148 @@ QWidget *MainWindow::buildHeader()
     lay->addWidget(sub);
     lay->addStretch(1);
     return header;
+}
+
+QWidget *MainWindow::buildConvertTab()
+{
+    auto *bodyWrap = new QWidget;
+    auto *bodyLay = new QVBoxLayout(bodyWrap);
+    bodyLay->setContentsMargins(16, 16, 16, 12);
+    bodyLay->setSpacing(12);
+
+    auto *split = new QSplitter(Qt::Horizontal);
+    split->addWidget(buildQueuePanel());
+    split->addWidget(buildSettingsPanel());
+    split->setStretchFactor(0, 1);
+    split->setStretchFactor(1, 0);
+    split->setSizes({760, 380});
+    bodyLay->addWidget(split, 1);
+
+    bodyLay->addWidget(buildActionsBar());
+    bodyLay->addWidget(buildLogPanel());
+    return bodyWrap;
+}
+
+QWidget *MainWindow::buildDownloadTab()
+{
+    auto *wrap = new QWidget;
+    auto *lay = new QVBoxLayout(wrap);
+    lay->setContentsMargins(16, 16, 16, 12);
+    lay->setSpacing(10);
+
+    lay->addWidget(sectionLabel(QStringLiteral("URLs (YouTube, Vimeo, Instagram, ...)")));
+    m_urlEdit = new QPlainTextEdit;
+    m_urlEdit->setPlaceholderText(QStringLiteral("Cola um ou mais links (um por linha)"));
+    m_urlEdit->setMaximumHeight(120);
+    lay->addWidget(m_urlEdit);
+
+    auto *row = new QHBoxLayout;
+    row->addWidget(new QLabel(QStringLiteral("Formato")));
+    m_dlFormatCombo = new QComboBox;
+    m_dlFormatCombo->addItem(QStringLiteral("Video + audio (.mp4)"), "both");
+    m_dlFormatCombo->addItem(QStringLiteral("So audio (.wav)"), "audio");
+    m_dlFormatCombo->addItem(QStringLiteral("So video"), "video");
+    row->addWidget(m_dlFormatCombo, 1);
+    lay->addLayout(row);
+
+    auto *outRow = new QHBoxLayout;
+    m_dlOutEdit = new QLineEdit;
+    m_dlOutEdit->setPlaceholderText(QStringLiteral("Pasta de downloads"));
+    auto *dlOutBtn = new QPushButton(QStringLiteral("ESCOLHER"));
+    outRow->addWidget(m_dlOutEdit, 1);
+    outRow->addWidget(dlOutBtn);
+    lay->addLayout(outRow);
+
+    auto *actRow = new QHBoxLayout;
+    m_dlProgress = new QProgressBar;
+    m_dlProgress->setRange(0, 100);
+    m_dlProgress->setValue(0);
+    actRow->addWidget(m_dlProgress, 1);
+    m_dlCancelBtn = new QPushButton(QStringLiteral("CANCELAR"));
+    setProp(m_dlCancelBtn, "danger", "true");
+    m_dlCancelBtn->setEnabled(false);
+    m_dlBtn = new QPushButton(QStringLiteral("DESCARREGAR"));
+    setProp(m_dlBtn, "primary", "true");
+    m_dlBtn->setMinimumWidth(160);
+    actRow->addWidget(m_dlCancelBtn);
+    actRow->addWidget(m_dlBtn);
+    lay->addLayout(actRow);
+
+    auto *hint = new QLabel(QStringLiteral(
+        "Os ficheiros descarregados sao adicionados automaticamente a fila de conversao. "
+        "Usa apenas para conteudo a que tens direito, respeitando os termos de cada plataforma."));
+    hint->setProperty("role", "dim");
+    hint->setWordWrap(true);
+    lay->addWidget(hint);
+
+    m_dlLog = new QPlainTextEdit;
+    m_dlLog->setObjectName(QStringLiteral("log"));
+    m_dlLog->setReadOnly(true);
+    m_dlLog->setMinimumHeight(150);
+    lay->addWidget(m_dlLog, 1);
+
+    if (Tools::ytdlp().isEmpty()) {
+        m_dlBtn->setEnabled(false);
+        m_dlLog->appendPlainText(QStringLiteral("! yt-dlp nao encontrado junto ao Smart Encoder."));
+    }
+
+    connect(dlOutBtn, &QPushButton::clicked, this, &MainWindow::chooseDownloadDir);
+    connect(m_dlFormatCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this](int) { Settings::instance().setDownloadFormat(m_dlFormatCombo->currentData().toString()); });
+    connect(m_dlOutEdit, &QLineEdit::editingFinished, this,
+            [this] { Settings::instance().setDownloadDir(m_dlOutEdit->text()); });
+    connect(m_dlBtn, &QPushButton::clicked, this, &MainWindow::startDownload);
+    connect(m_dlCancelBtn, &QPushButton::clicked, this, [this] {
+        m_dlCancelBtn->setEnabled(false);
+        m_downloader->cancel();
+    });
+
+    const int dfi = m_dlFormatCombo->findData(Settings::instance().downloadFormat());
+    m_dlFormatCombo->setCurrentIndex(dfi >= 0 ? dfi : 0);
+    return wrap;
+}
+
+void MainWindow::chooseDownloadDir()
+{
+    const QString dir = QFileDialog::getExistingDirectory(
+        this, QStringLiteral("Pasta de downloads"), m_dlOutEdit->text());
+    if (!dir.isEmpty()) {
+        m_dlOutEdit->setText(dir);
+        Settings::instance().setDownloadDir(dir);
+    }
+}
+
+void MainWindow::startDownload()
+{
+    if (!m_downloader)
+        return;
+    QStringList urls;
+    for (const QString &l : m_urlEdit->toPlainText().split('\n', Qt::SkipEmptyParts)) {
+        const QString u = l.trimmed();
+        if (!u.isEmpty())
+            urls << u;
+    }
+    if (urls.isEmpty()) {
+        m_dlLog->appendPlainText(QStringLiteral("! Cola pelo menos um URL."));
+        return;
+    }
+    if (Tools::ytdlp().isEmpty()) {
+        m_dlLog->appendPlainText(QStringLiteral("! yt-dlp nao encontrado."));
+        return;
+    }
+    QString out = m_dlOutEdit->text().trimmed();
+    if (out.isEmpty()) {
+        out = QDir::homePath() + "/SmartEncoder_downloads";
+        m_dlOutEdit->setText(out);
+    }
+    Settings::instance().setDownloadDir(out);
+
+    m_dlLog->clear();
+    m_dlProgress->setValue(0);
+    m_dlBtn->setEnabled(false);
+    m_dlCancelBtn->setEnabled(true);
+    m_dlLog->appendPlainText(QStringLiteral("== Download: %1 URL(s) -> %2 ==").arg(urls.size()).arg(out));
+    m_downloader->start(urls, out, m_dlFormatCombo->currentData().toString());
 }
 
 QWidget *MainWindow::buildQueuePanel()
@@ -258,6 +424,16 @@ QWidget *MainWindow::buildSettingsPanel()
     qRow->addWidget(m_qualCombo, 1);
     lay->addLayout(qRow);
 
+    auto *fpsRow = new QHBoxLayout;
+    fpsRow->addWidget(new QLabel(QStringLiteral("FPS de saida")));
+    m_fpsCombo = new QComboBox;
+    m_fpsCombo->addItem(QStringLiteral("Original"), "original");
+    for (const QString &f : {QStringLiteral("24"), QStringLiteral("25"), QStringLiteral("30"),
+                             QStringLiteral("50"), QStringLiteral("60")})
+        m_fpsCombo->addItem(f + QStringLiteral(" fps"), f);
+    fpsRow->addWidget(m_fpsCombo, 1);
+    lay->addLayout(fpsRow);
+
     m_estLabel = new QLabel(QStringLiteral("Estimativa: —"));
     m_estLabel->setProperty("role", "muted");
     m_estLabel->setWordWrap(true);
@@ -318,6 +494,10 @@ QWidget *MainWindow::buildSettingsPanel()
             });
     connect(m_qualCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
         Settings::instance().setQuality(m_qualCombo->currentData().toString());
+        updateEstimate();
+    });
+    connect(m_fpsCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+        Settings::instance().setOutputFps(m_fpsCombo->currentData().toString());
         updateEstimate();
     });
     connect(m_srCombo, &QComboBox::currentTextChanged, this, [this](const QString &v) {
@@ -435,6 +615,10 @@ void MainWindow::loadSettings()
     m_bdCombo->setCurrentIndex(bdi >= 0 ? bdi : 1);
     int ami = m_audioModeCombo->findData(c.audioMode());
     m_audioModeCombo->setCurrentIndex(ami >= 0 ? ami : 0);
+    int fi = m_fpsCombo->findData(c.outputFps());
+    m_fpsCombo->setCurrentIndex(fi >= 0 ? fi : 0);
+    if (m_dlOutEdit)
+        m_dlOutEdit->setText(c.downloadDir());
     onCodecChanged();
 }
 
