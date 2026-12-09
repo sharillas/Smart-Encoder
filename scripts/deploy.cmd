@@ -25,6 +25,10 @@ echo === yt-dlp embutido ===
 mkdir "%APP%\yt-dlp"
 copy /Y "%ROOT%\third_party\yt-dlp\yt-dlp.exe" "%APP%\yt-dlp\" >nul
 
+echo === vtracer embutido (PNG/JPEG -^> SVG) ===
+mkdir "%APP%\vtracer"
+copy /Y "%ROOT%\third_party\vtracer\vtracer.exe" "%APP%\vtracer\" >nul
+
 echo === DEPLOY_DONE: %APP% ===
 dir /B "%APP%"
 endlocal

@@ -40,6 +40,7 @@ const QVector<CodecInfo> &all()
         {"av2",         "AV2",            ".mp4", "av2",         false, false, true,  "Sem encoder no FFmpeg (experimental)"},
         {"notchlc",     "NotchLC",        ".mov", "notch",       true,  false, false, "Nativo (VfW) - qualidade constante do codec"},
         {"tiff_seq",    "Sequencia TIFF", "",     "tiff",        true,  true,  false, "Exporta cada frame como .tiff numerado (pasta)"},
+        {"svg",         "SVG (vetorizar)", ".svg", "svg",        true,  false, true,  "PNG/JPEG -> SVG a cores (vtracer). So para imagens."},
     };
     return v;
 }

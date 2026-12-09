@@ -49,6 +49,7 @@ tamanho**, consola de logs e **FFmpeg embutido** (nada para instalar à parte).
 | **NotchLC** | ✔ | **Nativo (VfW), sem Adobe** — codec oficial da Notch instalado no sistema. Sem ele, fallback ProRes 422 HQ |
 | **AV2** | — | Sem encoder no FFmpeg (experimental) — usa fallback AV1 |
 | **Sequência TIFF** | ✔ | Exporta cada frame como `.tiff` numerado (pasta) + `.wav` |
+| **SVG (vetorizar)** | ✔ | **PNG/JPEG → SVG** a cores (vetorização com vtracer). Só para imagens |
 
 Qualidade em três níveis simples: **Normal / Medium / High** (HAP, DXV, NotchLC e a
 Sequência TIFF usam a sua qualidade/formato nativo, pelo que o seletor não se aplica a
@@ -77,9 +78,9 @@ opções via fila de conversão.
 
 ## Instalação
 
-Descarrega **`SmartEncoder-v2.8.0-portable.zip`** (nas Releases), extrai e corre
-**`SmartEncoder.exe`** — versão **portátil**, com o **FFmpeg** e o **yt-dlp** já embutidos,
-nada para instalar. Para a exportação **NotchLC nativa**, o codec oficial da Notch (plugin
+Descarrega **`SmartEncoder-v2.9.0-portable.zip`** (nas Releases), extrai e corre
+**`SmartEncoder.exe`** — versão **portátil**, com o **FFmpeg**, o **yt-dlp** e o **vtracer**
+já embutidos, nada para instalar. Para a exportação **NotchLC nativa**, o codec oficial da Notch (plugin
 QuickTime/AVI) tem de estar instalado no sistema; sem ele, a app faz fallback para ProRes
 422 HQ.
 
@@ -122,11 +123,18 @@ suportados: **TIFF, PNG, JPEG, BMP, TGA, DPX, EXR**. O **FPS de entrada** (secç
 por defeito **60**) define a cadência com que os frames são lidos. Sequências não têm áudio,
 pelo que não geram `.wav`.
 
+## PNG/JPEG → SVG (vetorização)
+
+Adiciona uma **imagem** (PNG, JPEG, BMP, TGA…), escolhe o codec **SVG (vetorizar)** e o
+Smart Encoder converte-a para **SVG a cores** com o [vtracer](https://github.com/visioncortex/vtracer)
+(embutido). O seletor de **qualidade** controla o detalhe: Normal (mais limpo/leve),
+Medium (equilibrado) ou High (mais cor e detalhe). SVG só aceita imagens — para vídeo ou
+sequências usa outro codec.
+
 ## Roadmap (próximas versões)
 
 - **DXV com alpha** — o encoder desta build de FFmpeg só faz DXT1 (sem alpha); o alpha fica
   para uma build com DXT5/YCoCg
-- **PNG/JPEG → SVG** (vetorização sem perda de qualidade)
 - **Barra de título personalizada** (frameless)
 
 ---
@@ -143,11 +151,12 @@ scripts\build.cmd
 :: Deploy autónomo (exe + DLLs do Qt + FFmpeg) -> dist\SmartEncoder
 scripts\deploy.cmd
 
-:: Instalador opcional (Inno Setup) -> installer_output\SmartEncoder-Setup-2.8.0.exe
+:: Instalador opcional (Inno Setup) -> installer_output\SmartEncoder-Setup-2.9.0.exe
 ISCC.exe installer.iss
 ```
 
-> O deploy embute o FFmpeg e o `yt-dlp` (em `third_party/yt-dlp/yt-dlp.exe`).
+> O deploy embute o FFmpeg, o `yt-dlp` (`third_party/yt-dlp/yt-dlp.exe`) e o `vtracer`
+> (`third_party/vtracer/vtracer.exe`, da release oficial de visioncortex/vtracer).
 
 ### Estrutura
 

@@ -28,4 +28,6 @@ struct Job {
     int seqStart = 0;         // primeiro numero da sequencia
     int seqCount = 0;         // nº de frames
     QString displayName;      // nome a mostrar na fila (sequencias)
+
+    bool isImage = false;     // imagem unica (PNG/JPEG...) -> vetorizar para SVG
 };

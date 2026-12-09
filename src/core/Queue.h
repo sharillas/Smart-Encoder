@@ -58,6 +58,8 @@ private:
     QString stateText(const Job &j) const;
     // Agrupa ficheiros de imagem numerados em sequencias e adiciona-as. Devolve nº adicionado.
     int addImageSequences(const QStringList &imageFiles);
+    // Adiciona uma imagem unica como job (para vetorizar -> SVG). 1 se adicionado.
+    int addImageJob(const QString &path);
 
     QList<Job> m_jobs;
     QList<QString> m_seen;         // normalizados, para dedup

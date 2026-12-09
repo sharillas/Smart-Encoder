@@ -14,7 +14,7 @@ JobRunner::JobRunner(QObject *parent) : QObject(parent) {}
 void JobRunner::start(const QString &input, const QString &outputDir, const MediaInfo &info,
                       const QString &codecId, const QString &qualityId,
                       bool isSequence, const QString &seqPattern, int seqStart,
-                      const QString &importFps)
+                      const QString &importFps, bool isImage)
 {
     m_cancel = false;
     m_audioOk = false;
@@ -25,6 +25,7 @@ void JobRunner::start(const QString &input, const QString &outputDir, const Medi
     m_seqPattern = seqPattern;
     m_seqStart = seqStart;
     m_importFps = importFps.isEmpty() ? QStringLiteral("60") : importFps;
+    m_isImage = isImage;
     m_base = QFileInfo(input).completeBaseName();
     if (m_isSeq) {
         // Nome base sem a numeracao final (frame_0001 -> frame).
@@ -36,6 +37,25 @@ void JobRunner::start(const QString &input, const QString &outputDir, const Medi
     }
     m_codec = codecId;
     m_quality = Codecs::qualityFromId(qualityId);
+
+    // SVG: vetorizacao de imagem (vtracer). Nao usa ffmpeg nem audio.
+    if (m_codec == QLatin1String("svg")) {
+        if (!m_isImage) {
+            fail(QStringLiteral("SVG so aceita imagens (PNG/JPEG...). "
+                                "Para video ou sequencia, escolhe outro codec."));
+            return;
+        }
+        m_svgOut = QDir(outputDir).filePath(m_base + ".svg");
+        QDir().mkpath(outputDir);
+        startSvg();
+        return;
+    }
+    // Imagem unica com um codec de video -> so a vetorizacao (SVG) faz sentido.
+    if (m_isImage) {
+        fail(QStringLiteral("Imagem unica: escolhe o codec \"SVG (vetorizar)\" "
+                            "para a converter em SVG."));
+        return;
+    }
 
     const Settings &cfg = Settings::instance();
     m_ffmpeg = Tools::resolve("ffmpeg", cfg.ffmpegPath());
@@ -268,6 +288,57 @@ void JobRunner::startTiffSequence()
         args += {"-r", m_outFps};
     args += {"-progress", "pipe:1", "-nostats", pattern};
     beginProcess(args, m_separateAudio ? 50 : 0, m_separateAudio ? 50 : 100);
+}
+
+void JobRunner::startSvg()
+{
+    const QString vt = Tools::vtracer();
+    if (vt.isEmpty()) {
+        fail(QStringLiteral("vtracer nao encontrado (vetorizador PNG/JPEG -> SVG). "
+                            "Verifica third_party/vtracer no deploy."));
+        return;
+    }
+    m_step = Step::Video;
+    emit log(QStringLiteral(">> %1  [SVG]").arg(QFileInfo(m_input).fileName()));
+    emit log(QStringLiteral("   vetorizar -> %1").arg(QFileInfo(m_svgOut).fileName()));
+
+    // Qualidade -> detalhe: filter-speckle (px) + color-precision (bits por canal).
+    QString fspeckle = QStringLiteral("4"), cprec = QStringLiteral("6");
+    if (m_quality == Quality::Normal) { fspeckle = "8"; cprec = "5"; }
+    else if (m_quality == Quality::High) { fspeckle = "2"; cprec = "8"; }
+
+    const QStringList args = {"-i", m_input, "-o", m_svgOut,
+                              "-m", "spline", "-f", fspeckle, "-p", cprec};
+
+    if (m_proc) {
+        m_proc->disconnect();
+        m_proc->deleteLater();
+    }
+    m_proc = new QProcess(this);
+    m_proc->setProcessChannelMode(QProcess::MergedChannels);
+#ifdef Q_OS_WIN
+    m_proc->setCreateProcessArgumentsModifier(
+        [](QProcess::CreateProcessArguments *a) { a->flags |= 0x08000000; });
+#endif
+    connect(m_proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+            [this](int code, QProcess::ExitStatus st) {
+                if (m_cancel) {
+                    emit finished(false, QStringLiteral("Cancelado."), QString(), QString());
+                    return;
+                }
+                const bool ok = (st == QProcess::NormalExit && code == 0
+                                 && QFileInfo::exists(m_svgOut));
+                if (ok) {
+                    emit progress(100);
+                    emit finished(true, QStringLiteral("SVG criado."), QString(), m_svgOut);
+                } else {
+                    fail(QStringLiteral("vtracer falhou (codigo %1).").arg(code));
+                }
+            });
+    emit progress(5);
+    m_proc->start(vt, args);
+    if (!m_proc->waitForStarted(5000))
+        fail(QStringLiteral("Nao foi possivel iniciar o vtracer."));
 }
 
 void JobRunner::startNotchVideo()

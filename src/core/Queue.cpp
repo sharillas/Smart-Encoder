@@ -179,11 +179,14 @@ int Queue::addImageSequences(const QStringList &imageFiles)
     QMap<QString, Group> groups;
     static const QRegularExpression re(QStringLiteral("^(.*?)(\\d+)(\\.[^.]+)$"));
 
+    int added = 0;
     for (const QString &f : imageFiles) {
         const QFileInfo fi(f);
         const auto m = re.match(fi.fileName());
-        if (!m.hasMatch())
-            continue;   // imagem sem numeracao -> nao e sequencia
+        if (!m.hasMatch()) {
+            added += addImageJob(f);   // imagem sem numeracao -> imagem unica
+            continue;
+        }
         const QString prefix = m.captured(1);
         const QString digits = m.captured(2);
         const QString ext = m.captured(3).toLower();
@@ -198,14 +201,15 @@ int Queue::addImageSequences(const QStringList &imageFiles)
         g.nums.append(digits.toInt());
     }
 
-    int added = 0;
     const Settings &cfg = Settings::instance();
     const QString ff = Tools::resolve("ffmpeg", cfg.ffmpegPath());
     const QString fp = Tools::resolve("ffprobe", cfg.ffprobePath());
 
     for (Group &g : groups) {
-        if (g.nums.size() < 2)
-            continue;   // 1 frame nao e uma sequencia
+        if (g.nums.size() < 2) {
+            added += addImageJob(g.firstFile);   // 1 frame -> imagem unica
+            continue;
+        }
         std::sort(g.nums.begin(), g.nums.end());
         const int start = g.nums.first();
         const QString pattern = QDir(g.dir).filePath(
@@ -248,6 +252,42 @@ int Queue::addImageSequences(const QStringList &imageFiles)
         ++added;
     }
     return added;
+}
+
+int Queue::addImageJob(const QString &path)
+{
+    if (!QFileInfo::exists(path))
+        return 0;
+    const QString abs = QFileInfo(path).absoluteFilePath();
+    const QString key = QDir::toNativeSeparators(abs).toLower();
+    if (m_seen.contains(key))
+        return 0;
+    m_seen.append(key);
+
+    Job j;
+    j.isImage = true;
+    j.input = abs;
+
+    const Settings &cfg = Settings::instance();
+    const QString ff = Tools::resolve("ffmpeg", cfg.ffmpegPath());
+    const QString fp = Tools::resolve("ffprobe", cfg.ffprobePath());
+    MediaInfo mi;
+    if (!ff.isEmpty()) {
+        const MediaInfo probed = Probe::info(fp, ff, abs);
+        mi.width = probed.width;
+        mi.height = probed.height;
+    }
+    mi.hasAudio = false;
+    mi.fps = 0.0;
+    mi.duration = 0.0;
+    j.info = mi;
+    j.probed = true;
+
+    const int row = m_jobs.size();
+    beginInsertRows({}, row, row);
+    m_jobs.append(j);
+    endInsertRows();
+    return 1;
 }
 
 int Queue::addBatch(const QStringList &paths)
@@ -352,7 +392,7 @@ void Queue::runNext()
     const Job &cj = m_jobs[m_current];
     m_runner->start(cj.input, m_outDir, cj.info, m_codec, m_quality,
                     cj.isSequence, cj.seqPattern, cj.seqStart,
-                    Settings::instance().importFps());
+                    Settings::instance().importFps(), cj.isImage);
 }
 
 void Queue::cancel()

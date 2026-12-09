@@ -95,6 +95,22 @@ QString ytdlp()
     return inPath.isEmpty() ? QString() : inPath;
 }
 
+QString vtracer()
+{
+    const QString base = appDir();
+    const QStringList candidates = {
+        base + "/vtracer/vtracer.exe",
+        base + "/vtracer.exe",
+        base + "/deps/vtracer.exe",
+    };
+    for (const QString &c : candidates) {
+        if (QFileInfo::exists(c))
+            return QDir::toNativeSeparators(c);
+    }
+    const QString inPath = QStandardPaths::findExecutable(QStringLiteral("vtracer"));
+    return inPath.isEmpty() ? QString() : inPath;
+}
+
 QString ffmpegDir()
 {
     const QString ff = resolve(QStringLiteral("ffmpeg"));

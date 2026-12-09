@@ -22,6 +22,9 @@ bool notchNativeAvailable();
 // Caminho para o yt-dlp.exe (junto ao exe), ou vazio se ausente.
 QString ytdlp();
 
+// Caminho para o vtracer.exe (vetorizacao PNG/JPEG -> SVG), ou vazio se ausente.
+QString vtracer();
+
 // Pasta do ffmpeg embutido (para --ffmpeg-location do yt-dlp), ou vazio.
 QString ffmpegDir();
 
