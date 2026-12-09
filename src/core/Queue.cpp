@@ -3,6 +3,8 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QFileInfo>
+#include <QMap>
+#include <QRegularExpression>
 
 #include "Codecs.h"
 #include "JobRunner.h"
@@ -80,7 +82,8 @@ QVariant Queue::data(const QModelIndex &index, int role) const
     switch (role) {
     case Qt::DisplayRole:
         switch (index.column()) {
-        case ColName: return QFileInfo(j.input).fileName();
+        case ColName: return j.displayName.isEmpty() ? QFileInfo(j.input).fileName()
+                                                      : j.displayName;
         case ColState: return stateText(j);
         case ColProgress: return QStringLiteral("%1%").arg(j.progress);
         }
@@ -150,6 +153,137 @@ int Queue::addPath(const QString &path)
     return added;
 }
 
+namespace
+{
+const QStringList &imageExts()
+{
+    static const QStringList e = {".tif", ".tiff", ".png", ".jpg", ".jpeg",
+                                  ".bmp", ".tga", ".dpx", ".exr"};
+    return e;
+}
+bool isImageFile(const QString &path)
+{
+    const QString s = path.toLower();
+    for (const QString &e : imageExts())
+        if (s.endsWith(e))
+            return true;
+    return false;
+}
+}
+
+// Agrupa imagens numeradas por (pasta, prefixo, largura-de-digitos, extensao)
+// e cria uma sequencia por grupo (>= 2 frames). Imagens soltas (1 frame) sao ignoradas.
+int Queue::addImageSequences(const QStringList &imageFiles)
+{
+    struct Group { QString dir, prefix, ext; int width = 0; QList<int> nums; QString firstFile; };
+    QMap<QString, Group> groups;
+    static const QRegularExpression re(QStringLiteral("^(.*?)(\\d+)(\\.[^.]+)$"));
+
+    for (const QString &f : imageFiles) {
+        const QFileInfo fi(f);
+        const auto m = re.match(fi.fileName());
+        if (!m.hasMatch())
+            continue;   // imagem sem numeracao -> nao e sequencia
+        const QString prefix = m.captured(1);
+        const QString digits = m.captured(2);
+        const QString ext = m.captured(3).toLower();
+        const QString dir = fi.absolutePath();
+        const QString key = dir.toLower() + "|" + prefix.toLower() + "|"
+                            + QString::number(digits.size()) + "|" + ext;
+        Group &g = groups[key];
+        if (g.nums.isEmpty()) {
+            g.dir = dir; g.prefix = prefix; g.ext = m.captured(3);
+            g.width = digits.size(); g.firstFile = fi.absoluteFilePath();
+        }
+        g.nums.append(digits.toInt());
+    }
+
+    int added = 0;
+    const Settings &cfg = Settings::instance();
+    const QString ff = Tools::resolve("ffmpeg", cfg.ffmpegPath());
+    const QString fp = Tools::resolve("ffprobe", cfg.ffprobePath());
+
+    for (Group &g : groups) {
+        if (g.nums.size() < 2)
+            continue;   // 1 frame nao e uma sequencia
+        std::sort(g.nums.begin(), g.nums.end());
+        const int start = g.nums.first();
+        const QString pattern = QDir(g.dir).filePath(
+            g.prefix + "%0" + QString::number(g.width) + "d" + g.ext);
+
+        const QString seenKey = "seq:" + QDir::toNativeSeparators(pattern).toLower();
+        if (m_seen.contains(seenKey))
+            continue;
+        m_seen.append(seenKey);
+
+        Job j;
+        j.isSequence = true;
+        j.seqPattern = pattern;
+        j.seqStart = start;
+        j.seqCount = g.nums.size();
+        j.input = g.firstFile;   // para nome base + sondagem de dimensoes
+        j.displayName = QStringLiteral("%1%2d%3  (%4 frames)")
+                            .arg(g.prefix, "%0" + QString::number(g.width),
+                                 g.ext, QString::number(g.nums.size()));
+
+        MediaInfo mi;
+        if (!ff.isEmpty()) {
+            const MediaInfo probed = Probe::info(fp, ff, g.firstFile);
+            mi.width = probed.width;
+            mi.height = probed.height;
+        }
+        double infps = cfg.importFps().toDouble();
+        if (infps <= 0)
+            infps = 60.0;
+        mi.fps = infps;
+        mi.hasAudio = false;
+        mi.duration = j.seqCount / infps;
+        j.info = mi;
+        j.probed = true;
+
+        const int row = m_jobs.size();
+        beginInsertRows({}, row, row);
+        m_jobs.append(j);
+        endInsertRows();
+        ++added;
+    }
+    return added;
+}
+
+int Queue::addBatch(const QStringList &paths)
+{
+    int added = 0;
+    QStringList looseImages;
+    for (const QString &p : paths) {
+        const QFileInfo fi(p);
+        if (fi.isDir()) {
+            // Sequencias de imagens no topo da pasta (saida de render tipica).
+            QStringList imgs;
+            QDirIterator di(p, QDir::Files);
+            while (di.hasNext()) {
+                const QString f = di.next();
+                if (isImageFile(f))
+                    imgs << f;
+            }
+            added += addImageSequences(imgs);
+            // Videos (recursivo).
+            QDirIterator vi(p, QDir::Files, QDirIterator::Subdirectories);
+            while (vi.hasNext()) {
+                const QString f = vi.next();
+                if (Tools::isVideoFile(f))
+                    added += addFile(f);
+            }
+        } else if (fi.isFile()) {
+            if (Tools::isVideoFile(p))
+                added += addFile(p);
+            else if (isImageFile(p))
+                looseImages << QFileInfo(p).absoluteFilePath();
+        }
+    }
+    added += addImageSequences(looseImages);
+    return added;
+}
+
 void Queue::clearAll()
 {
     if (m_running)
@@ -215,8 +349,10 @@ void Queue::runNext()
     m_current = next;
     setJobState(m_current, JobState::Running);
     emit overallProgress(m_current, m_jobs.size());
-    m_runner->start(m_jobs[m_current].input, m_outDir, m_jobs[m_current].info,
-                    m_codec, m_quality);
+    const Job &cj = m_jobs[m_current];
+    m_runner->start(cj.input, m_outDir, cj.info, m_codec, m_quality,
+                    cj.isSequence, cj.seqPattern, cj.seqStart,
+                    Settings::instance().importFps());
 }
 
 void Queue::cancel()

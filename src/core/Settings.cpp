@@ -44,6 +44,9 @@ void Settings::setAudioMode(const QString &v) { m_s.setValue("audioMode", v); }
 QString Settings::outputFps() const { return m_s.value("outputFps", "original").toString(); }
 void Settings::setOutputFps(const QString &v) { m_s.setValue("outputFps", v); }
 
+QString Settings::importFps() const { return m_s.value("importFps", "60").toString(); }
+void Settings::setImportFps(const QString &v) { m_s.setValue("importFps", v); }
+
 QString Settings::outputBits() const { return m_s.value("outputBits", "orig").toString(); }
 void Settings::setOutputBits(const QString &v) { m_s.setValue("outputBits", v); }
 

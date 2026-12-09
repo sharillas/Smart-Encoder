@@ -66,6 +66,7 @@ private:
     QComboBox *m_bdCombo = nullptr;
     QComboBox *m_audioModeCombo = nullptr;
     QComboBox *m_fpsCombo = nullptr;
+    QComboBox *m_importFpsCombo = nullptr;  // FPS de entrada para sequencias
     QComboBox *m_bitsCombo = nullptr;       // COR: profundidade
     QComboBox *m_rangeCombo = nullptr;      // COR: gama (range)
     QComboBox *m_cspaceCombo = nullptr;     // COR: espaco de cor

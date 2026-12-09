@@ -12,14 +12,28 @@
 JobRunner::JobRunner(QObject *parent) : QObject(parent) {}
 
 void JobRunner::start(const QString &input, const QString &outputDir, const MediaInfo &info,
-                      const QString &codecId, const QString &qualityId)
+                      const QString &codecId, const QString &qualityId,
+                      bool isSequence, const QString &seqPattern, int seqStart,
+                      const QString &importFps)
 {
     m_cancel = false;
     m_audioOk = false;
     m_input = input;
     m_outDir = outputDir;
     m_info = info;
+    m_isSeq = isSequence;
+    m_seqPattern = seqPattern;
+    m_seqStart = seqStart;
+    m_importFps = importFps.isEmpty() ? QStringLiteral("60") : importFps;
     m_base = QFileInfo(input).completeBaseName();
+    if (m_isSeq) {
+        // Nome base sem a numeracao final (frame_0001 -> frame).
+        static const QRegularExpression trail(QStringLiteral("[._\\- ]?\\d+$"));
+        m_base.remove(trail);
+        if (m_base.isEmpty())
+            m_base = QStringLiteral("sequencia");
+        m_info.hasAudio = false;   // sequencia de imagens nao tem audio
+    }
     m_codec = codecId;
     m_quality = Codecs::qualityFromId(qualityId);
 
@@ -66,6 +80,8 @@ void JobRunner::start(const QString &input, const QString &outputDir, const Medi
     // Outros codecs: audio embebido por defeito, com opcao de separar.
     m_separateAudio = Codecs::forcesSeparateAudio(m_codec)
                       || (cfg.audioMode() == QLatin1String("separate"));
+    if (m_isSeq)
+        m_separateAudio = false;   // sequencia de imagens: sem audio, sem .wav
 
     m_wav = m_separateAudio ? QDir(outputDir).filePath(m_base + ".wav") : QString();
     m_mov = QDir(outputDir).filePath(m_base + "_" + suf + ext);
@@ -150,6 +166,15 @@ QString JobRunner::composeVf(const QString &base) const
     return f.join(QLatin1Char(','));
 }
 
+QStringList JobRunner::inputArgs() const
+{
+    // Sequencia de imagens: demuxer image2 com fps de entrada e primeiro numero.
+    if (m_isSeq)
+        return {"-framerate", m_importFps, "-start_number",
+                QString::number(m_seqStart), "-i", m_seqPattern};
+    return {"-i", m_input};
+}
+
 void JobRunner::startVideo()
 {
     // Pipeline NotchLC nativo (VfW) quando aplicavel.
@@ -191,7 +216,8 @@ void JobRunner::startVideo()
     }
     const QString vf = composeVf(baseVf);
 
-    QStringList args = {"-y", "-i", m_input};
+    QStringList args = {"-y"};
+    args += inputArgs();
     const bool embed = !m_separateAudio && m_info.hasAudio;
     if (!embed)
         args += "-an";
@@ -231,10 +257,10 @@ void JobRunner::startTiffSequence()
                  .arg(QFileInfo(seqDir).fileName()));
 
     const QString pf = Codecs::pixFmtFor(QStringLiteral("tiff_seq"), m_bits);
-    QStringList args = {
-        "-y", "-i", m_input, "-an",
-        "-c:v", "tiff", "-pix_fmt", pf.isEmpty() ? QStringLiteral("rgba") : pf,
-    };
+    QStringList args = {"-y"};
+    args += inputArgs();
+    args += {"-an", "-c:v", "tiff",
+             "-pix_fmt", pf.isEmpty() ? QStringLiteral("rgba") : pf};
     const QString vf = composeVf(QString());
     if (!vf.isEmpty())
         args += {"-vf", vf};
@@ -279,8 +305,13 @@ void JobRunner::startNotchVideo()
         ts << "@echo off\r\n";
         const QString nvf = composeVf(QStringLiteral("vflip"));  // deband/cor + vflip
         ts << '"' << QDir::toNativeSeparators(m_ffmpeg) << '"'
-           << " -nostdin -hide_banner -i \"" << QDir::toNativeSeparators(m_input) << "\""
-           << " -an -vf " << nvf << " -pix_fmt bgra";
+           << " -nostdin -hide_banner";
+        if (m_isSeq)
+            ts << " -framerate " << m_importFps << " -start_number " << m_seqStart
+               << " -i \"" << QDir::toNativeSeparators(m_seqPattern) << "\"";
+        else
+            ts << " -i \"" << QDir::toNativeSeparators(m_input) << "\"";
+        ts << " -an -vf " << nvf << " -pix_fmt bgra";
         if (!m_outFps.isEmpty())
             ts << " -r " << m_outFps;   // converte o fps antes de alimentar o codec
         ts << " -f rawvideo pipe:1 | "

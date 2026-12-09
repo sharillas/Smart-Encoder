@@ -16,7 +16,9 @@ public:
     explicit JobRunner(QObject *parent = nullptr);
 
     void start(const QString &input, const QString &outputDir, const MediaInfo &info,
-               const QString &codecId, const QString &qualityId);
+               const QString &codecId, const QString &qualityId,
+               bool isSequence = false, const QString &seqPattern = {},
+               int seqStart = 0, const QString &importFps = {});
     void cancel();
     bool isRunning() const { return m_proc != nullptr; }
 
@@ -36,6 +38,7 @@ private:
     void startTiffSequence();          // exporta video -> pasta de .tiff numerados
     QStringList colorTagArgs() const;  // tags de gama/espaco de cor (ou vazio)
     QString composeVf(const QString &base) const;  // deband (+ filtro base) juntos
+    QStringList inputArgs() const;     // -i ficheiro  OU  -framerate/-start_number/-i padrao
     void beginProcess(const QStringList &args, int basePct, int spanPct);
     void handleStdout();
     void handleStderr();
@@ -52,6 +55,10 @@ private:
     QString m_outFps;                  // vazio = manter fps original
     QString m_bits, m_range, m_cspace; // profundidade / gama / espaco de cor
     bool m_deband = false;             // reduzir banding (gradfun)
+    bool m_isSeq = false;              // input e sequencia de imagens numeradas
+    QString m_seqPattern;              // padrao ffmpeg da sequencia
+    int m_seqStart = 0;                // primeiro numero
+    QString m_importFps;               // fps de entrada da sequencia
     QString m_codec, m_effCodec;
     Quality m_quality = Quality::Medium;
     MediaInfo m_info;

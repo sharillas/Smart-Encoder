@@ -31,6 +31,7 @@ public:
     // --- gestao ---
     int addFile(const QString &path);          // 1 se adicionado, 0 se duplicado/invalido
     int addPath(const QString &path);          // ficheiro ou pasta (recursivo)
+    int addBatch(const QStringList &paths);    // videos + sequencias de imagens detetadas
     void clearAll();
     int count() const { return m_jobs.size(); }
     int pendingCount() const;
@@ -55,6 +56,8 @@ private:
     void runNext();
     void setJobState(int row, JobState st, const QString &msg = {});
     QString stateText(const Job &j) const;
+    // Agrupa ficheiros de imagem numerados em sequencias e adiciona-as. Devolve nº adicionado.
+    int addImageSequences(const QStringList &imageFiles);
 
     QList<Job> m_jobs;
     QList<QString> m_seen;         // normalizados, para dedup

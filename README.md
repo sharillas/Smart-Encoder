@@ -77,7 +77,7 @@ opções via fila de conversão.
 
 ## Instalação
 
-Descarrega **`SmartEncoder-v2.7.0-portable.zip`** (nas Releases), extrai e corre
+Descarrega **`SmartEncoder-v2.8.0-portable.zip`** (nas Releases), extrai e corre
 **`SmartEncoder.exe`** — versão **portátil**, com o **FFmpeg** e o **yt-dlp** já embutidos,
 nada para instalar. Para a exportação **NotchLC nativa**, o codec oficial da Notch (plugin
 QuickTime/AVI) tem de estar instalado no sistema; sem ele, a app faz fallback para ProRes
@@ -113,12 +113,21 @@ fila de conversão**.
 > Usa apenas para conteúdo a que tens direito, respeitando os termos de cada plataforma.
 > Conteúdo privado (ex.: Instagram) pode exigir início de sessão.
 
+## Importar sequências de imagens
+
+Arrasta uma **pasta de frames** ou seleciona imagens numeradas (`frame_0001.tiff`,
+`frame_0002.tiff`, …) — o Smart Encoder deteta a sequência automaticamente, agrupa-a num
+único job e converte-a para qualquer codec (HAP, NotchLC, ProRes, H.264…). Formatos
+suportados: **TIFF, PNG, JPEG, BMP, TGA, DPX, EXR**. O **FPS de entrada** (secção VÍDEO,
+por defeito **60**) define a cadência com que os frames são lidos. Sequências não têm áudio,
+pelo que não geram `.wav`.
+
 ## Roadmap (próximas versões)
 
 - **DXV com alpha** — o encoder desta build de FFmpeg só faz DXT1 (sem alpha); o alpha fica
   para uma build com DXT5/YCoCg
-- **Importar sequências de imagens** (TIFF/PNG → vídeo)
 - **PNG/JPEG → SVG** (vetorização sem perda de qualidade)
+- **Barra de título personalizada** (frameless)
 
 ---
 
@@ -134,7 +143,7 @@ scripts\build.cmd
 :: Deploy autónomo (exe + DLLs do Qt + FFmpeg) -> dist\SmartEncoder
 scripts\deploy.cmd
 
-:: Instalador opcional (Inno Setup) -> installer_output\SmartEncoder-Setup-2.7.0.exe
+:: Instalador opcional (Inno Setup) -> installer_output\SmartEncoder-Setup-2.8.0.exe
 ISCC.exe installer.iss
 ```
 

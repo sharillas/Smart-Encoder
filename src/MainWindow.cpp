@@ -414,10 +414,13 @@ QWidget *MainWindow::buildQueuePanel()
         QString exts;
         for (const QString &e : Tools::videoExtensions())
             exts += "*" + e + " ";
+        const QString imgs =
+            QStringLiteral("*.tif *.tiff *.png *.jpg *.jpeg *.bmp *.tga *.dpx *.exr");
         const QString dir = Settings::instance().lastInputDir();
         const QStringList files = QFileDialog::getOpenFileNames(
-            this, QStringLiteral("Adicionar videos"), dir,
-            QStringLiteral("Videos (%1);;Todos (*.*)").arg(exts.trimmed()));
+            this, QStringLiteral("Adicionar videos ou sequencias de imagens"), dir,
+            QStringLiteral("Media (%1 %2);;Videos (%1);;Sequencias de imagens (%2);;Todos (*.*)")
+                .arg(exts.trimmed(), imgs));
         if (!files.isEmpty()) {
             Settings::instance().setLastInputDir(QFileInfo(files.first()).absolutePath());
             addPaths(files);
@@ -516,6 +519,14 @@ QWidget *MainWindow::buildSettingsPanel()
                                  QStringLiteral("50"), QStringLiteral("60")})
             m_fpsCombo->addItem(f + QStringLiteral(" fps"), f);
         g->addWidget(m_fpsCombo, 2, 1);
+        g->addWidget(new QLabel(QStringLiteral("FPS entrada (seq.)")), 3, 0);
+        m_importFpsCombo = new QComboBox;
+        for (const QString &f : {QStringLiteral("24"), QStringLiteral("25"), QStringLiteral("30"),
+                                 QStringLiteral("50"), QStringLiteral("60")})
+            m_importFpsCombo->addItem(f + QStringLiteral(" fps"), f);
+        m_importFpsCombo->setToolTip(QStringLiteral(
+            "Frame rate de entrada para sequencias de imagens (TIFF/PNG numerados)."));
+        g->addWidget(m_importFpsCombo, 3, 1);
         g->setColumnStretch(1, 1);
         auto *vw = new QVBoxLayout;
         vw->setSpacing(8);
@@ -650,6 +661,9 @@ QWidget *MainWindow::buildSettingsPanel()
         Settings::instance().setOutputFps(m_fpsCombo->currentData().toString());
         updateEstimate();
     });
+    connect(m_importFpsCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+        Settings::instance().setImportFps(m_importFpsCombo->currentData().toString());
+    });
     connect(m_srCombo, &QComboBox::currentTextChanged, this, [this](const QString &v) {
         Settings::instance().setSampleRate(v);
         updateEstimate();
@@ -778,6 +792,8 @@ void MainWindow::loadSettings()
     m_audioModeCombo->setCurrentIndex(ami >= 0 ? ami : 0);
     int fi = m_fpsCombo->findData(c.outputFps());
     m_fpsCombo->setCurrentIndex(fi >= 0 ? fi : 0);
+    int ifi = m_importFpsCombo->findData(c.importFps());
+    m_importFpsCombo->setCurrentIndex(ifi >= 0 ? ifi : m_importFpsCombo->findData("60"));
     int bi = m_bitsCombo->findData(c.outputBits());
     m_bitsCombo->setCurrentIndex(bi >= 0 ? bi : 0);
     int ri = m_rangeCombo->findData(c.colorRange());
@@ -839,9 +855,7 @@ void MainWindow::requestStart()
 
 void MainWindow::addPaths(const QStringList &paths)
 {
-    int added = 0;
-    for (const QString &p : paths)
-        added += m_queue->addPath(p);
+    const int added = m_queue->addBatch(paths);
     refreshCount();
     if (added > 0) {
         statusBar()->showMessage(QStringLiteral("Adicionados %1 ficheiro(s).").arg(added));

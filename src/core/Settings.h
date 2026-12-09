@@ -42,6 +42,9 @@ public:
     QString outputFps() const;              // "original" | "24" | "25" | "30" | "50" | "60"
     void setOutputFps(const QString &v);
 
+    QString importFps() const;              // fps de entrada p/ sequencias de imagens (default 60)
+    void setImportFps(const QString &v);
+
     QString outputBits() const;             // "orig" | "8" | "10"
     void setOutputBits(const QString &v);
 
