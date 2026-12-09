@@ -11,6 +11,7 @@ class QPushButton;
 class QPlainTextEdit;
 class Queue;
 class Downloader;
+class SysMonitor;
 
 // Janela principal do Smart Encoder (layout tipo Adobe Media Encoder).
 class MainWindow : public QMainWindow
@@ -40,6 +41,7 @@ private:
     void chooseDownloadDir();
 
     void addPaths(const QStringList &paths);
+    void showMediaInfo(const QString &path);   // metadados completos (ffprobe)
     void chooseOutput();
     void refreshFfmpegStatus();
     void refreshNotchStatus();
@@ -79,9 +81,15 @@ private:
     Downloader *m_downloader = nullptr;
     QPlainTextEdit *m_urlEdit = nullptr;
     QComboBox *m_dlFormatCombo = nullptr;
+    QComboBox *m_dlResCombo = nullptr;
     QLineEdit *m_dlOutEdit = nullptr;
     QPushButton *m_dlBtn = nullptr;
     QPushButton *m_dlCancelBtn = nullptr;
+    QPushButton *m_dlClearBtn = nullptr;
     QProgressBar *m_dlProgress = nullptr;
     QPlainTextEdit *m_dlLog = nullptr;
+
+    // Monitor de sistema (footer)
+    SysMonitor *m_sysMon = nullptr;
+    QLabel *m_sysLabel = nullptr;
 };

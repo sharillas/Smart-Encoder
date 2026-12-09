@@ -14,7 +14,9 @@ public:
     explicit Downloader(QObject *parent = nullptr);
 
     // format: "both" (video+audio .mp4) | "audio" (.wav) | "video" (so video)
-    void start(const QStringList &urls, const QString &outDir, const QString &format);
+    // res: "max" | "2160" | "1440" | "1080" | "720" | "480" (altura maxima)
+    void start(const QStringList &urls, const QString &outDir, const QString &format,
+               const QString &res = QStringLiteral("max"));
     void cancel();
     bool isRunning() const { return m_proc != nullptr; }
 

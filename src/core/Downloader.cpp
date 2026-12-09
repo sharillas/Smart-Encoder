@@ -8,7 +8,8 @@
 
 Downloader::Downloader(QObject *parent) : QObject(parent) {}
 
-void Downloader::start(const QStringList &urls, const QString &outDir, const QString &format)
+void Downloader::start(const QStringList &urls, const QString &outDir, const QString &format,
+                       const QString &res)
 {
     m_cancel = false;
     m_outputs.clear();
@@ -34,12 +35,17 @@ void Downloader::start(const QStringList &urls, const QString &outDir, const QSt
         args << "--ffmpeg-location" << QDir::toNativeSeparators(ffdir);
     args << "-o" << QDir::toNativeSeparators(outDir + "/%(title).150B_[%(id)s].%(ext)s");
 
-    if (format == QLatin1String("audio"))
+    const bool capped = (res != QLatin1String("max")) && !res.isEmpty();
+    const QString vsel = capped ? QStringLiteral("bv*[height<=%1]").arg(res) : QStringLiteral("bv*");
+    if (format == QLatin1String("audio")) {
         args << "-x" << "--audio-format" << "wav";
-    else if (format == QLatin1String("video"))
-        args << "-f" << "bv*";
-    else
-        args << "-f" << "bv*+ba/b" << "--merge-output-format" << "mp4";
+    } else if (format == QLatin1String("video")) {
+        args << "-f" << vsel;
+    } else {
+        // video+audio: limita a altura em ambos quando pedido
+        const QString best = capped ? QStringLiteral("b[height<=%1]").arg(res) : QStringLiteral("b");
+        args << "-f" << (vsel + "+ba/" + best) << "--merge-output-format" << "mp4";
+    }
 
     // Imprime o caminho final de cada ficheiro (apos merge/move).
     args << "--no-simulate" << "--print" << "after_move:filepath";

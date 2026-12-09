@@ -1,11 +1,20 @@
 #include "MainWindow.h"
 
+#include <QApplication>
+#include <QClipboard>
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFontDatabase>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -33,6 +42,7 @@
 #include "core/Downloader.h"
 #include "core/Queue.h"
 #include "core/Settings.h"
+#include "core/SysMonitor.h"
 #include "core/Tools.h"
 #include "ui/ProgressDelegate.h"
 
@@ -77,6 +87,18 @@ MainWindow::MainWindow(QWidget *parent)
 
     setCentralWidget(central);
     statusBar()->showMessage(QStringLiteral("Pronto."));
+
+    // Footer: monitor de CPU / RAM / GPU.
+    m_sysLabel = new QLabel(QStringLiteral("CPU —  ·  RAM —  ·  GPU —"));
+    m_sysLabel->setObjectName(QStringLiteral("sysLabel"));
+    statusBar()->addPermanentWidget(m_sysLabel);
+    m_sysMon = new SysMonitor(this);
+    connect(m_sysMon, &SysMonitor::sample, this, [this](int cpu, int ram, int gpu) {
+        m_sysLabel->setText(QStringLiteral("CPU %1%  ·  RAM %2%  ·  GPU %3")
+                                .arg(cpu).arg(ram)
+                                .arg(gpu < 0 ? QStringLiteral("—") : QStringLiteral("%1%").arg(gpu)));
+    });
+    m_sysMon->start(1500);
 
     loadSettings();
     refreshFfmpegStatus();
@@ -211,6 +233,15 @@ QWidget *MainWindow::buildDownloadTab()
     m_dlFormatCombo->addItem(QStringLiteral("So audio (.wav)"), "audio");
     m_dlFormatCombo->addItem(QStringLiteral("So video"), "video");
     row->addWidget(m_dlFormatCombo, 1);
+    row->addWidget(new QLabel(QStringLiteral("Resolucao")));
+    m_dlResCombo = new QComboBox;
+    m_dlResCombo->addItem(QStringLiteral("Maxima"), "max");
+    m_dlResCombo->addItem(QStringLiteral("2160p (4K)"), "2160");
+    m_dlResCombo->addItem(QStringLiteral("1440p"), "1440");
+    m_dlResCombo->addItem(QStringLiteral("1080p"), "1080");
+    m_dlResCombo->addItem(QStringLiteral("720p"), "720");
+    m_dlResCombo->addItem(QStringLiteral("480p"), "480");
+    row->addWidget(m_dlResCombo, 1);
     lay->addLayout(row);
 
     auto *outRow = new QHBoxLayout;
@@ -226,12 +257,14 @@ QWidget *MainWindow::buildDownloadTab()
     m_dlProgress->setRange(0, 100);
     m_dlProgress->setValue(0);
     actRow->addWidget(m_dlProgress, 1);
+    m_dlClearBtn = new QPushButton(QStringLiteral("LIMPAR"));
     m_dlCancelBtn = new QPushButton(QStringLiteral("CANCELAR"));
     setProp(m_dlCancelBtn, "danger", "true");
     m_dlCancelBtn->setEnabled(false);
     m_dlBtn = new QPushButton(QStringLiteral("DESCARREGAR"));
     setProp(m_dlBtn, "primary", "true");
     m_dlBtn->setMinimumWidth(160);
+    actRow->addWidget(m_dlClearBtn);
     actRow->addWidget(m_dlCancelBtn);
     actRow->addWidget(m_dlBtn);
     lay->addLayout(actRow);
@@ -256,7 +289,13 @@ QWidget *MainWindow::buildDownloadTab()
 
     connect(dlOutBtn, &QPushButton::clicked, this, &MainWindow::chooseDownloadDir);
     connect(m_dlFormatCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
-            [this](int) { Settings::instance().setDownloadFormat(m_dlFormatCombo->currentData().toString()); });
+            [this](int) {
+                Settings::instance().setDownloadFormat(m_dlFormatCombo->currentData().toString());
+                // Resolucao nao se aplica a "so audio"
+                m_dlResCombo->setEnabled(m_dlFormatCombo->currentData().toString() != "audio");
+            });
+    connect(m_dlResCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this](int) { Settings::instance().setDownloadRes(m_dlResCombo->currentData().toString()); });
     connect(m_dlOutEdit, &QLineEdit::editingFinished, this,
             [this] { Settings::instance().setDownloadDir(m_dlOutEdit->text()); });
     connect(m_dlBtn, &QPushButton::clicked, this, &MainWindow::startDownload);
@@ -264,9 +303,18 @@ QWidget *MainWindow::buildDownloadTab()
         m_dlCancelBtn->setEnabled(false);
         m_downloader->cancel();
     });
+    connect(m_dlClearBtn, &QPushButton::clicked, this, [this] {
+        m_urlEdit->clear();
+        m_dlLog->clear();
+        m_dlProgress->setValue(0);
+        m_urlEdit->setFocus();
+    });
 
     const int dfi = m_dlFormatCombo->findData(Settings::instance().downloadFormat());
     m_dlFormatCombo->setCurrentIndex(dfi >= 0 ? dfi : 0);
+    const int dri = m_dlResCombo->findData(Settings::instance().downloadRes());
+    m_dlResCombo->setCurrentIndex(dri >= 0 ? dri : 0);
+    m_dlResCombo->setEnabled(m_dlFormatCombo->currentData().toString() != "audio");
     return wrap;
 }
 
@@ -310,7 +358,8 @@ void MainWindow::startDownload()
     m_dlBtn->setEnabled(false);
     m_dlCancelBtn->setEnabled(true);
     m_dlLog->appendPlainText(QStringLiteral("== Download: %1 URL(s) -> %2 ==").arg(urls.size()).arg(out));
-    m_downloader->start(urls, out, m_dlFormatCombo->currentData().toString());
+    m_downloader->start(urls, out, m_dlFormatCombo->currentData().toString(),
+                        m_dlResCombo->currentData().toString());
 }
 
 QWidget *MainWindow::buildQueuePanel()
@@ -325,12 +374,14 @@ QWidget *MainWindow::buildQueuePanel()
     m_addBtn = new QPushButton(QStringLiteral("+  VIDEOS"));
     setProp(m_addBtn, "primary", "true");
     m_folderBtn = new QPushButton(QStringLiteral("PASTA"));
+    auto *infoBtn = new QPushButton(QStringLiteral("INFO"));
     m_clearBtn = new QPushButton(QStringLiteral("LIMPAR"));
     setProp(m_clearBtn, "danger", "true");
     m_countLabel = new QLabel(QStringLiteral("0 ficheiros"));
     m_countLabel->setProperty("role", "dim");
     bar->addWidget(m_addBtn);
     bar->addWidget(m_folderBtn);
+    bar->addWidget(infoBtn);
     bar->addWidget(m_clearBtn);
     bar->addStretch(1);
     bar->addWidget(m_countLabel);
@@ -380,6 +431,19 @@ QWidget *MainWindow::buildQueuePanel()
         }
     });
     connect(m_clearBtn, &QPushButton::clicked, this, [this] { m_queue->clearAll(); });
+
+    // MediaInfo: duplo-clique numa linha ou botao INFO (linha selecionada).
+    connect(m_table, &QTableView::doubleClicked, this, [this](const QModelIndex &idx) {
+        showMediaInfo(idx.data(Queue::PathRole).toString());
+    });
+    connect(infoBtn, &QPushButton::clicked, this, [this] {
+        const auto sel = m_table->selectionModel()->selectedRows();
+        if (sel.isEmpty()) {
+            statusBar()->showMessage(QStringLiteral("Seleciona um ficheiro na lista para ver os metadados."));
+            return;
+        }
+        showMediaInfo(sel.first().data(Queue::PathRole).toString());
+    });
 
     return wrap;
 }
@@ -677,6 +741,127 @@ void MainWindow::addPaths(const QStringList &paths)
     refreshCount();
     if (added > 0)
         statusBar()->showMessage(QStringLiteral("Adicionados %1 ficheiro(s).").arg(added));
+}
+
+void MainWindow::showMediaInfo(const QString &path)
+{
+    if (path.isEmpty() || !QFileInfo::exists(path))
+        return;
+    const QString ffprobe = Tools::resolve("ffprobe", Settings::instance().ffprobePath());
+    if (ffprobe.isEmpty()) {
+        statusBar()->showMessage(QStringLiteral("ffprobe nao encontrado."));
+        return;
+    }
+    QProcess p;
+#ifdef Q_OS_WIN
+    p.setCreateProcessArgumentsModifier(
+        [](QProcess::CreateProcessArguments *a) { a->flags |= 0x08000000; });
+#endif
+    p.start(ffprobe, {"-v", "quiet", "-print_format", "json",
+                      "-show_format", "-show_streams", path});
+    if (!p.waitForStarted(3000) || !p.waitForFinished(15000)) {
+        statusBar()->showMessage(QStringLiteral("Nao foi possivel ler os metadados."));
+        return;
+    }
+    const QJsonDocument doc = QJsonDocument::fromJson(p.readAllStandardOutput());
+    if (!doc.isObject()) {
+        statusBar()->showMessage(QStringLiteral("Metadados indisponiveis."));
+        return;
+    }
+    const QJsonObject root = doc.object();
+
+    auto human = [](qint64 bytes) -> QString {
+        double b = double(bytes);
+        const char *u[] = {"B", "KB", "MB", "GB", "TB"};
+        int i = 0;
+        while (b >= 1024.0 && i < 4) { b /= 1024.0; ++i; }
+        return QString::number(b, 'f', b < 10 ? 2 : 1) + " " + u[i];
+    };
+    auto fpsOf = [](const QString &rate) -> QString {
+        const auto parts = rate.split('/');
+        if (parts.size() == 2 && parts[1].toDouble() > 0)
+            return QString::number(parts[0].toDouble() / parts[1].toDouble(), 'f', 3) + " fps";
+        return rate;
+    };
+    auto tagsOf = [](const QJsonObject &o, QString &t) {
+        const QJsonObject tags = o.value("tags").toObject();
+        for (auto it = tags.begin(); it != tags.end(); ++it)
+            t += "  " + it.key() + ": " + it.value().toVariant().toString() + "\n";
+    };
+
+    QString t;
+    t += "=== GENERAL ===\n";
+    t += "Ficheiro:  " + QFileInfo(path).fileName() + "\n";
+    const QJsonObject fmt = root.value("format").toObject();
+    if (!fmt.isEmpty()) {
+        t += "Formato:   " + fmt.value("format_long_name").toString()
+             + " (" + fmt.value("format_name").toString() + ")\n";
+        const qint64 sz = fmt.value("size").toString().toLongLong();
+        if (sz > 0) t += "Tamanho:   " + human(sz) + "\n";
+        const double dur = fmt.value("duration").toString().toDouble();
+        if (dur > 0) t += QStringLiteral("Duracao:   %1 s\n").arg(dur, 0, 'f', 3);
+        const qint64 br = fmt.value("bit_rate").toString().toLongLong();
+        if (br > 0) t += QStringLiteral("Bitrate:   %1 kb/s\n").arg(br / 1000);
+        tagsOf(fmt, t);
+    }
+
+    const QJsonArray streams = root.value("streams").toArray();
+    int vi = 0, ai = 0;
+    for (const QJsonValue &sv : streams) {
+        const QJsonObject s = sv.toObject();
+        const QString ct = s.value("codec_type").toString();
+        if (ct == "video") {
+            t += QStringLiteral("\n=== VIDEO #%1 ===\n").arg(vi++);
+            t += "Codec:     " + s.value("codec_long_name").toString()
+                 + " (" + s.value("codec_name").toString() + ")\n";
+            if (s.contains("profile")) t += "Profile:   " + s.value("profile").toVariant().toString() + "\n";
+            t += QStringLiteral("Resolucao: %1 x %2\n").arg(s.value("width").toInt()).arg(s.value("height").toInt());
+            if (s.contains("display_aspect_ratio")) t += "Aspeto:    " + s.value("display_aspect_ratio").toString() + "\n";
+            t += "Pixel fmt: " + s.value("pix_fmt").toString() + "\n";
+            if (s.contains("color_space"))
+                t += "Cor:       " + s.value("color_space").toString() + " / "
+                     + s.value("color_primaries").toString() + " / "
+                     + s.value("color_transfer").toString() + "\n";
+            t += "FPS:       " + fpsOf(s.value("r_frame_rate").toString()) + "\n";
+            const qint64 br = s.value("bit_rate").toString().toLongLong();
+            if (br > 0) t += QStringLiteral("Bitrate:   %1 kb/s\n").arg(br / 1000);
+            if (s.contains("nb_frames")) t += "Frames:    " + s.value("nb_frames").toVariant().toString() + "\n";
+            tagsOf(s, t);
+        } else if (ct == "audio") {
+            t += QStringLiteral("\n=== AUDIO #%1 ===\n").arg(ai++);
+            t += "Codec:     " + s.value("codec_long_name").toString()
+                 + " (" + s.value("codec_name").toString() + ")\n";
+            t += "Sample:    " + s.value("sample_rate").toString() + " Hz\n";
+            t += QStringLiteral("Canais:    %1 (%2)\n").arg(s.value("channels").toInt())
+                     .arg(s.value("channel_layout").toString());
+            if (s.contains("bits_per_raw_sample")) t += "Bits:      " + s.value("bits_per_raw_sample").toVariant().toString() + "\n";
+            const qint64 br = s.value("bit_rate").toString().toLongLong();
+            if (br > 0) t += QStringLiteral("Bitrate:   %1 kb/s\n").arg(br / 1000);
+            tagsOf(s, t);
+        } else if (!ct.isEmpty()) {
+            t += QStringLiteral("\n=== %1 ===\n").arg(ct.toUpper());
+            t += "Codec:     " + s.value("codec_name").toString() + "\n";
+            tagsOf(s, t);
+        }
+    }
+
+    QDialog dlg(this);
+    dlg.setWindowTitle(QStringLiteral("MediaInfo - ") + QFileInfo(path).fileName());
+    dlg.resize(660, 580);
+    auto *v = new QVBoxLayout(&dlg);
+    auto *txt = new QPlainTextEdit;
+    txt->setReadOnly(true);
+    txt->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    txt->setPlainText(t);
+    v->addWidget(txt, 1);
+    auto *bb = new QDialogButtonBox;
+    auto *copyBtn = bb->addButton(QStringLiteral("Copiar"), QDialogButtonBox::ActionRole);
+    bb->addButton(QDialogButtonBox::Close);
+    v->addWidget(bb);
+    connect(copyBtn, &QPushButton::clicked, &dlg, [t] { QApplication::clipboard()->setText(t); });
+    connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::accept);
+    dlg.exec();
 }
 
 void MainWindow::chooseOutput()

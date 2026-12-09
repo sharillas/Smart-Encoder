@@ -70,7 +70,7 @@ configurável (Sample Rate 48/44.1/96 kHz, Bit Depth 16/24/32-bit).
 
 ## Instalação
 
-Descarrega e corre **`SmartEncoder-Setup-2.3.0.exe`** (nas Releases). Instala a app com o
+Descarrega e corre **`SmartEncoder-Setup-2.4.0.exe`** (nas Releases). Instala a app com o
 **FFmpeg** e o **yt-dlp** já embutidos, cria atalhos no Menu Iniciar e, opcionalmente, no
 Ambiente de Trabalho. O instalador inclui, como componente opcional, o **codec NotchLC**
 (plugin QuickTime/AVI da Notch) necessário para a exportação NotchLC nativa.
@@ -78,8 +78,13 @@ Ambiente de Trabalho. O instalador inclui, como componente opcional, o **codec N
 ## Utilização
 
 1. Arrasta vídeos ou pastas para a lista (ou usa *Adicionar Vídeos* / *Pasta*).
-2. Escolhe o **codec de saída**, a **qualidade**, o **modo de áudio** e a pasta de saída.
+2. Escolhe o **codec de saída**, a **qualidade**, o **FPS**, o **modo de áudio** e a pasta.
 3. Confere a **estimativa de tamanho** e carrega em **Converter**.
+
+Seleciona um ficheiro e carrega em **INFO** (ou faz duplo-clique) para ver os **metadados
+completos** (MediaInfo via ffprobe: container, codec, resolução, pixel format, cor, FPS,
+bitrate, áudio e todas as tags). O rodapé mostra **CPU / RAM / GPU** em tempo real durante
+a conversão e o download.
 
 Saídas: HAP/NotchLC geram `<nome>_<codec>.mov` (vídeo sem áudio) + `<nome>.wav`. Nos outros
 codecs, por defeito gera-se um único `<nome>_<codec>.<ext>` com áudio embebido (ou vídeo +
@@ -89,8 +94,10 @@ codecs, por defeito gera-se um único `<nome>_<codec>.<ext>` com áudio embebido
 
 O separador **Download** usa o `yt-dlp` (embutido) com o FFmpeg incluído para descarregar de
 YouTube, Vimeo, Instagram e 1000+ sites. Cola um ou mais URLs (um por linha), escolhe o
-formato — **vídeo + áudio (.mp4)**, **só áudio (.wav)** ou **só vídeo** — e a pasta. Os
-ficheiros descarregados são **adicionados automaticamente à fila de conversão**.
+formato — **vídeo + áudio (.mp4)**, **só áudio (.wav)** ou **só vídeo** — a **resolução**
+(Máxima / 2160p / 1440p / 1080p / 720p / 480p) e a pasta. O botão **Limpar** esvazia os
+URLs para colar outro link. Os ficheiros descarregados são **adicionados automaticamente à
+fila de conversão**.
 
 > Usa apenas para conteúdo a que tens direito, respeitando os termos de cada plataforma.
 > Conteúdo privado (ex.: Instagram) pode exigir início de sessão.
@@ -116,7 +123,7 @@ scripts\build.cmd
 :: Deploy autónomo (exe + DLLs do Qt + FFmpeg) -> dist\SmartEncoder
 scripts\deploy.cmd
 
-:: Instalador (Inno Setup) -> installer_output\SmartEncoder-Setup-2.3.0.exe
+:: Instalador (Inno Setup) -> installer_output\SmartEncoder-Setup-2.4.0.exe
 ISCC.exe installer.iss
 ```
 
@@ -135,6 +142,7 @@ Smart Encoder/
 │   │   ├── Codecs                      # definições de codec + estimativa
 │   │   ├── Job, JobRunner, Queue       # fila e execução (QProcess/ffmpeg)
 │   │   ├── Downloader                  # yt-dlp (YouTube/Vimeo/…) -> fila
+│   │   ├── SysMonitor                  # CPU/RAM/GPU (footer, PDH)
 │   └── ui/ProgressDelegate.*           # barra de progresso na fila
 ├── tools/notchlc/se_notchlc.cpp        # helper nativo NotchLC (VfW/ICCompress)
 ├── resources/  theme.qss, resources.qrc, app.rc

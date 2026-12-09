@@ -50,5 +50,8 @@ void Settings::setDownloadDir(const QString &v) { m_s.setValue("downloadDir", v)
 QString Settings::downloadFormat() const { return m_s.value("downloadFormat", "both").toString(); }
 void Settings::setDownloadFormat(const QString &v) { m_s.setValue("downloadFormat", v); }
 
+QString Settings::downloadRes() const { return m_s.value("downloadRes", "max").toString(); }
+void Settings::setDownloadRes(const QString &v) { m_s.setValue("downloadRes", v); }
+
 QString Settings::lastInputDir() const { return m_s.value("lastInputDir").toString(); }
 void Settings::setLastInputDir(const QString &v) { m_s.setValue("lastInputDir", v); }

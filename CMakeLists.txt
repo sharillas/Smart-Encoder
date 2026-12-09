@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(SmartEncoder VERSION 2.3.0 LANGUAGES CXX)
+project(SmartEncoder VERSION 2.4.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,6 +24,7 @@ set(SE_SOURCES
     src/core/Codecs.cpp
     src/core/JobRunner.cpp
     src/core/Downloader.cpp
+    src/core/SysMonitor.cpp
     src/core/Queue.cpp
     src/ui/ProgressDelegate.cpp
     resources/resources.qrc
@@ -43,6 +44,7 @@ set(SE_HEADERS
     src/core/Job.h
     src/core/JobRunner.h
     src/core/Downloader.h
+    src/core/SysMonitor.h
     src/core/Queue.h
     src/ui/ProgressDelegate.h
 )
@@ -53,7 +55,7 @@ target_include_directories(SmartEncoder PRIVATE src src/core)
 target_link_libraries(SmartEncoder PRIVATE Qt6::Widgets)
 
 if(WIN32)
-    target_link_libraries(SmartEncoder PRIVATE dwmapi)
+    target_link_libraries(SmartEncoder PRIVATE dwmapi pdh)
 endif()
 
 set_target_properties(SmartEncoder PROPERTIES

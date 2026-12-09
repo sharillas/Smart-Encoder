@@ -48,6 +48,9 @@ public:
     QString downloadFormat() const;         // "both" | "audio" | "video"
     void setDownloadFormat(const QString &v);
 
+    QString downloadRes() const;            // "max" | "2160" | "1440" | "1080" | "720" | "480"
+    void setDownloadRes(const QString &v);
+
     QString lastInputDir() const;
     void setLastInputDir(const QString &v);
 
