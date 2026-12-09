@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(SmartEncoder VERSION 2.5.0 LANGUAGES CXX)
+project(SmartEncoder VERSION 2.6.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -27,6 +27,7 @@ set(SE_SOURCES
     src/core/SysMonitor.cpp
     src/core/Queue.cpp
     src/ui/ProgressDelegate.cpp
+    src/ui/CollapsibleSection.cpp
     resources/resources.qrc
 )
 
@@ -47,6 +48,7 @@ set(SE_HEADERS
     src/core/SysMonitor.h
     src/core/Queue.h
     src/ui/ProgressDelegate.h
+    src/ui/CollapsibleSection.h
 )
 
 qt_add_executable(SmartEncoder WIN32 ${SE_SOURCES} ${SE_HEADERS})

@@ -41,7 +41,9 @@ private:
     void chooseDownloadDir();
 
     void addPaths(const QStringList &paths);
-    void showMediaInfo(const QString &path);   // metadados completos (ffprobe)
+    QString fileInfoText(const QString &path);  // metadados (ffprobe) formatados
+    void updateFileInfo(const QString &path);   // atualiza a seccao INFO DO FICHEIRO
+    void applyPreset(const QString &codec, const QString &qual);
     void chooseOutput();
     void refreshFfmpegStatus();
     void refreshNotchStatus();
@@ -63,6 +65,7 @@ private:
     QComboBox *m_bdCombo = nullptr;
     QComboBox *m_audioModeCombo = nullptr;
     QComboBox *m_fpsCombo = nullptr;
+    QPlainTextEdit *m_infoText = nullptr;   // INFO DO FICHEIRO (ffprobe)
     QLabel *m_estLabel = nullptr;
     QLabel *m_ffmpegStatus = nullptr;
     QLabel *m_notchStatus = nullptr;

@@ -241,3 +241,55 @@ QMenu::separator { height: 1px; background: #242a36; margin: 4px 6px; }
 QSplitter::handle { background: #242a36; }
 QSplitter::handle:horizontal { width: 2px; }
 QSplitter::handle:vertical { height: 2px; }
+
+/* ---------- Seccoes recolhiveis (estilo Media Encoder) ---------- */
+QToolButton#sectionHeader {
+    background: #141821;
+    color: #cfd6e0;
+    border: 1px solid #242a36;
+    border-radius: 8px;
+    padding: 9px 12px;
+    margin-top: 4px;
+    font-family: "Consolas", "Cascadia Mono", monospace;
+    font-size: 11px;
+    letter-spacing: 2px;
+    font-weight: 600;
+    text-align: left;
+}
+QToolButton#sectionHeader:hover { background: #171b24; border-color: #333a49; }
+QToolButton#sectionHeader:checked { color: #2dd4bf; border-color: #2a3b43; }
+QFrame#sectionContent {
+    background: #0f1218;
+    border: 1px solid #242a36;
+    border-top: 0;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+    border-bottom-left-radius: 8px;
+    border-bottom-right-radius: 8px;
+}
+
+/* ---------- Chips de preset ---------- */
+QPushButton[chip="true"] {
+    background: #141821;
+    color: #cfd6e0;
+    border: 1px solid #333a49;
+    border-radius: 15px;
+    padding: 6px 14px;
+    font-family: "Consolas", "Cascadia Mono", monospace;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    min-height: 16px;
+}
+QPushButton[chip="true"]:hover { border-color: #2dd4bf; color: #eef2f6; background: #15302c; }
+QPushButton[chip="true"]:pressed { background: #0d2420; }
+
+/* ---------- Caixa de MediaInfo ---------- */
+QPlainTextEdit#infoText {
+    background: #0b0d12;
+    border: 1px solid #242a36;
+    border-radius: 8px;
+    font-family: "Consolas", "Cascadia Mono", monospace;
+    font-size: 11px;
+    color: #b4bcc8;
+}

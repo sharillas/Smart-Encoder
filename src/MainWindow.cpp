@@ -20,6 +20,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QIcon>
+#include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPixmap>
@@ -44,6 +45,7 @@
 #include "core/Settings.h"
 #include "core/SysMonitor.h"
 #include "core/Tools.h"
+#include "ui/CollapsibleSection.h"
 #include "ui/ProgressDelegate.h"
 
 namespace {
@@ -374,14 +376,12 @@ QWidget *MainWindow::buildQueuePanel()
     m_addBtn = new QPushButton(QStringLiteral("+  VIDEOS"));
     setProp(m_addBtn, "primary", "true");
     m_folderBtn = new QPushButton(QStringLiteral("PASTA"));
-    auto *infoBtn = new QPushButton(QStringLiteral("INFO"));
     m_clearBtn = new QPushButton(QStringLiteral("LIMPAR"));
     setProp(m_clearBtn, "danger", "true");
     m_countLabel = new QLabel(QStringLiteral("0 ficheiros"));
     m_countLabel->setProperty("role", "dim");
     bar->addWidget(m_addBtn);
     bar->addWidget(m_folderBtn);
-    bar->addWidget(infoBtn);
     bar->addWidget(m_clearBtn);
     bar->addStretch(1);
     bar->addWidget(m_countLabel);
@@ -432,18 +432,13 @@ QWidget *MainWindow::buildQueuePanel()
     });
     connect(m_clearBtn, &QPushButton::clicked, this, [this] { m_queue->clearAll(); });
 
-    // MediaInfo: duplo-clique numa linha ou botao INFO (linha selecionada).
-    connect(m_table, &QTableView::doubleClicked, this, [this](const QModelIndex &idx) {
-        showMediaInfo(idx.data(Queue::PathRole).toString());
-    });
-    connect(infoBtn, &QPushButton::clicked, this, [this] {
-        const auto sel = m_table->selectionModel()->selectedRows();
-        if (sel.isEmpty()) {
-            statusBar()->showMessage(QStringLiteral("Seleciona um ficheiro na lista para ver os metadados."));
-            return;
-        }
-        showMediaInfo(sel.first().data(Queue::PathRole).toString());
-    });
+    // Atualiza a seccao INFO DO FICHEIRO conforme a selecao na fila.
+    connect(m_table->selectionModel(), &QItemSelectionModel::selectionChanged, this,
+            [this](const QItemSelection &, const QItemSelection &) {
+                const auto sel = m_table->selectionModel()->selectedRows();
+                updateFileInfo(sel.isEmpty() ? QString()
+                                             : sel.first().data(Queue::PathRole).toString());
+            });
 
     return wrap;
 }
@@ -457,7 +452,32 @@ QWidget *MainWindow::buildSettingsPanel()
     lay->setContentsMargins(16, 16, 16, 16);
     lay->setSpacing(10);
 
-    // --- Saida ---
+    // --- PRESETS (chips rapidos) ---
+    lay->addWidget(sectionLabel(QStringLiteral("PRESETS")));
+    auto *presetRow = new QHBoxLayout;
+    presetRow->setSpacing(6);
+    struct Preset { const char *label; const char *codec; const char *qual; };
+    const QVector<Preset> presets = {
+        {"NotchLC", "notchlc", "high"},
+        {"HAP", "hap", "medium"},
+        {"DXV", "dxv", "medium"},
+        {"ProRes", "prores_hq", "high"},
+        {"H.264", "h264", "medium"},
+    };
+    for (const Preset &pr : presets) {
+        auto *chip = new QPushButton(QString::fromLatin1(pr.label));
+        chip->setProperty("chip", "true");
+        chip->setCursor(Qt::PointingHandCursor);
+        const QString cod = QString::fromLatin1(pr.codec);
+        const QString qal = QString::fromLatin1(pr.qual);
+        connect(chip, &QPushButton::clicked, this, [this, cod, qal] { applyPreset(cod, qal); });
+        presetRow->addWidget(chip);
+    }
+    presetRow->addStretch(1);
+    lay->addLayout(presetRow);
+
+    // --- SAIDA ---
+    lay->addSpacing(2);
     lay->addWidget(sectionLabel(QStringLiteral("SAIDA")));
     auto *outRow = new QHBoxLayout;
     m_outEdit = new QLineEdit;
@@ -467,82 +487,108 @@ QWidget *MainWindow::buildSettingsPanel()
     outRow->addWidget(outBtn);
     lay->addLayout(outRow);
 
-    // --- Codec de saida ---
-    lay->addSpacing(6);
-    lay->addWidget(sectionLabel(QStringLiteral("CODEC DE SAIDA")));
-    m_codecCombo = new QComboBox;
-    for (const CodecInfo &c : Codecs::all()) {
-        QString label = c.name;
-        if (c.alpha)
-            label += QStringLiteral("  • alpha");
-        m_codecCombo->addItem(label, c.id);
+    // --- Seccao VIDEO (recolhivel) ---
+    auto *vidSec = new CollapsibleSection(QStringLiteral("VIDEO"), true);
+    {
+        auto *g = new QGridLayout;
+        g->setHorizontalSpacing(10);
+        g->setVerticalSpacing(8);
+        g->addWidget(new QLabel(QStringLiteral("Codec")), 0, 0);
+        m_codecCombo = new QComboBox;
+        for (const CodecInfo &c : Codecs::all()) {
+            QString label = c.name;
+            if (c.alpha)
+                label += QStringLiteral("  • alpha");
+            m_codecCombo->addItem(label, c.id);
+        }
+        g->addWidget(m_codecCombo, 0, 1);
+        g->addWidget(new QLabel(QStringLiteral("Qualidade")), 1, 0);
+        m_qualCombo = new QComboBox;
+        m_qualCombo->addItem(QStringLiteral("Normal"), "normal");
+        m_qualCombo->addItem(QStringLiteral("Medium"), "medium");
+        m_qualCombo->addItem(QStringLiteral("High"), "high");
+        g->addWidget(m_qualCombo, 1, 1);
+        g->addWidget(new QLabel(QStringLiteral("FPS de saida")), 2, 0);
+        m_fpsCombo = new QComboBox;
+        m_fpsCombo->addItem(QStringLiteral("Original"), "original");
+        for (const QString &f : {QStringLiteral("24"), QStringLiteral("25"), QStringLiteral("30"),
+                                 QStringLiteral("50"), QStringLiteral("60")})
+            m_fpsCombo->addItem(f + QStringLiteral(" fps"), f);
+        g->addWidget(m_fpsCombo, 2, 1);
+        g->setColumnStretch(1, 1);
+        auto *vw = new QVBoxLayout;
+        vw->setSpacing(8);
+        vw->addLayout(g);
+        m_estLabel = new QLabel(QStringLiteral("Estimativa: —"));
+        m_estLabel->setProperty("role", "muted");
+        m_estLabel->setWordWrap(true);
+        vw->addWidget(m_estLabel);
+        vidSec->setContentLayout(vw);
     }
-    lay->addWidget(m_codecCombo);
+    lay->addWidget(vidSec);
 
-    auto *qRow = new QHBoxLayout;
-    qRow->addWidget(new QLabel(QStringLiteral("Qualidade")));
-    m_qualCombo = new QComboBox;
-    m_qualCombo->addItem(QStringLiteral("Normal"), "normal");
-    m_qualCombo->addItem(QStringLiteral("Medium"), "medium");
-    m_qualCombo->addItem(QStringLiteral("High"), "high");
-    qRow->addWidget(m_qualCombo, 1);
-    lay->addLayout(qRow);
+    // --- Seccao AUDIO (recolhivel) ---
+    auto *audSec = new CollapsibleSection(QStringLiteral("AUDIO"), true);
+    {
+        auto *g = new QGridLayout;
+        g->setHorizontalSpacing(10);
+        g->setVerticalSpacing(8);
+        g->addWidget(new QLabel(QStringLiteral("Modo")), 0, 0);
+        m_audioModeCombo = new QComboBox;
+        m_audioModeCombo->addItem(QStringLiteral("Embebido no video"), "embed");
+        m_audioModeCombo->addItem(QStringLiteral("Separado (.wav)"), "separate");
+        g->addWidget(m_audioModeCombo, 0, 1);
+        g->addWidget(new QLabel(QStringLiteral("Sample Rate")), 1, 0);
+        m_srCombo = new QComboBox;
+        m_srCombo->addItems({"48000", "44100", "96000"});
+        g->addWidget(m_srCombo, 1, 1);
+        g->addWidget(new QLabel(QStringLiteral("Bit Depth")), 2, 0);
+        m_bdCombo = new QComboBox;
+        m_bdCombo->addItem(QStringLiteral("16-bit (pcm_s16le)"), "pcm_s16le");
+        m_bdCombo->addItem(QStringLiteral("24-bit (pcm_s24le)"), "pcm_s24le");
+        m_bdCombo->addItem(QStringLiteral("32-bit (pcm_s32le)"), "pcm_s32le");
+        g->addWidget(m_bdCombo, 2, 1);
+        g->setColumnStretch(1, 1);
+        auto *aw = new QVBoxLayout;
+        aw->addLayout(g);
+        audSec->setContentLayout(aw);
+    }
+    lay->addWidget(audSec);
 
-    auto *fpsRow = new QHBoxLayout;
-    fpsRow->addWidget(new QLabel(QStringLiteral("FPS de saida")));
-    m_fpsCombo = new QComboBox;
-    m_fpsCombo->addItem(QStringLiteral("Original"), "original");
-    for (const QString &f : {QStringLiteral("24"), QStringLiteral("25"), QStringLiteral("30"),
-                             QStringLiteral("50"), QStringLiteral("60")})
-        m_fpsCombo->addItem(f + QStringLiteral(" fps"), f);
-    fpsRow->addWidget(m_fpsCombo, 1);
-    lay->addLayout(fpsRow);
+    // --- Seccao INFO DO FICHEIRO (ffprobe, atualiza com a selecao) ---
+    auto *infoSec = new CollapsibleSection(QStringLiteral("INFO DO FICHEIRO"), true);
+    {
+        auto *iw = new QVBoxLayout;
+        m_infoText = new QPlainTextEdit;
+        m_infoText->setObjectName(QStringLiteral("infoText"));
+        m_infoText->setReadOnly(true);
+        m_infoText->setMinimumHeight(150);
+        m_infoText->setPlainText(QStringLiteral("Seleciona um ficheiro na lista para ver os metadados."));
+        iw->addWidget(m_infoText);
+        infoSec->setContentLayout(iw);
+    }
+    lay->addWidget(infoSec);
 
-    m_estLabel = new QLabel(QStringLiteral("Estimativa: —"));
-    m_estLabel->setProperty("role", "muted");
-    m_estLabel->setWordWrap(true);
-    lay->addWidget(m_estLabel);
-
-    // --- Audio ---
-    lay->addSpacing(6);
-    lay->addWidget(sectionLabel(QStringLiteral("AUDIO (.wav separado)")));
-    auto *grid = new QGridLayout;
-    grid->setHorizontalSpacing(10);
-    grid->setVerticalSpacing(8);
-    grid->addWidget(new QLabel(QStringLiteral("Sample Rate")), 0, 0);
-    m_srCombo = new QComboBox;
-    m_srCombo->addItems({"48000", "44100", "96000"});
-    grid->addWidget(m_srCombo, 0, 1);
-    grid->addWidget(new QLabel(QStringLiteral("Bit Depth")), 1, 0);
-    m_bdCombo = new QComboBox;
-    m_bdCombo->addItem(QStringLiteral("16-bit (pcm_s16le)"), "pcm_s16le");
-    m_bdCombo->addItem(QStringLiteral("24-bit (pcm_s24le)"), "pcm_s24le");
-    m_bdCombo->addItem(QStringLiteral("32-bit (pcm_s32le)"), "pcm_s32le");
-    grid->addWidget(m_bdCombo, 1, 1);
-    grid->addWidget(new QLabel(QStringLiteral("Modo")), 2, 0);
-    m_audioModeCombo = new QComboBox;
-    m_audioModeCombo->addItem(QStringLiteral("Embebido no video"), "embed");
-    m_audioModeCombo->addItem(QStringLiteral("Separado (.wav)"), "separate");
-    grid->addWidget(m_audioModeCombo, 2, 1);
-    grid->setColumnStretch(1, 1);
-    lay->addLayout(grid);
-
-    // --- Dependencias / NotchLC ---
-    lay->addSpacing(6);
-    lay->addWidget(sectionLabel(QStringLiteral("DEPENDENCIAS")));
-    m_ffmpegStatus = new QLabel;
-    lay->addWidget(m_ffmpegStatus);
-    m_notchStatus = new QLabel;
-    m_notchStatus->setWordWrap(true);
-    lay->addWidget(m_notchStatus);
-
-    auto *hint = new QLabel(QStringLiteral(
-        "Regra de ouro: HAP e NotchLC geram sempre video + .wav separados. "
-        "Nos outros codecs o audio vai embebido por defeito (ou separado, a tua escolha). "
-        "NotchLC usa o codec nativo da Notch (VfW); sem ele, fallback ProRes 422 HQ."));
-    hint->setProperty("role", "dim");
-    hint->setWordWrap(true);
-    lay->addWidget(hint);
+    // --- Seccao DEPENDENCIAS (recolhivel, fechada por defeito) ---
+    auto *depSec = new CollapsibleSection(QStringLiteral("DEPENDENCIAS"), false);
+    {
+        auto *dw = new QVBoxLayout;
+        dw->setSpacing(6);
+        m_ffmpegStatus = new QLabel;
+        dw->addWidget(m_ffmpegStatus);
+        m_notchStatus = new QLabel;
+        m_notchStatus->setWordWrap(true);
+        dw->addWidget(m_notchStatus);
+        auto *hint = new QLabel(QStringLiteral(
+            "Regra de ouro: HAP, DXV e NotchLC geram sempre video + .wav separados. "
+            "Nos outros codecs o audio vai embebido por defeito (ou separado). "
+            "NotchLC usa o codec nativo da Notch (VfW); sem ele, fallback ProRes 422 HQ."));
+        hint->setProperty("role", "dim");
+        hint->setWordWrap(true);
+        dw->addWidget(hint);
+        depSec->setContentLayout(dw);
+    }
+    lay->addWidget(depSec);
 
     lay->addStretch(1);
 
@@ -739,19 +785,21 @@ void MainWindow::addPaths(const QStringList &paths)
     for (const QString &p : paths)
         added += m_queue->addPath(p);
     refreshCount();
-    if (added > 0)
+    if (added > 0) {
         statusBar()->showMessage(QStringLiteral("Adicionados %1 ficheiro(s).").arg(added));
+        // Seleciona o primeiro (mostra a info) se nada estiver selecionado.
+        if (m_table && m_table->selectionModel()->selectedRows().isEmpty() && m_queue->count() > 0)
+            m_table->selectRow(0);
+    }
 }
 
-void MainWindow::showMediaInfo(const QString &path)
+QString MainWindow::fileInfoText(const QString &path)
 {
     if (path.isEmpty() || !QFileInfo::exists(path))
-        return;
+        return QString();
     const QString ffprobe = Tools::resolve("ffprobe", Settings::instance().ffprobePath());
-    if (ffprobe.isEmpty()) {
-        statusBar()->showMessage(QStringLiteral("ffprobe nao encontrado."));
-        return;
-    }
+    if (ffprobe.isEmpty())
+        return QStringLiteral("ffprobe nao encontrado.");
     QProcess p;
 #ifdef Q_OS_WIN
     p.setCreateProcessArgumentsModifier(
@@ -759,15 +807,11 @@ void MainWindow::showMediaInfo(const QString &path)
 #endif
     p.start(ffprobe, {"-v", "quiet", "-print_format", "json",
                       "-show_format", "-show_streams", path});
-    if (!p.waitForStarted(3000) || !p.waitForFinished(15000)) {
-        statusBar()->showMessage(QStringLiteral("Nao foi possivel ler os metadados."));
-        return;
-    }
+    if (!p.waitForStarted(3000) || !p.waitForFinished(15000))
+        return QStringLiteral("Nao foi possivel ler os metadados.");
     const QJsonDocument doc = QJsonDocument::fromJson(p.readAllStandardOutput());
-    if (!doc.isObject()) {
-        statusBar()->showMessage(QStringLiteral("Metadados indisponiveis."));
-        return;
-    }
+    if (!doc.isObject())
+        return QStringLiteral("Metadados indisponiveis.");
     const QJsonObject root = doc.object();
 
     auto human = [](qint64 bytes) -> QString {
@@ -845,23 +889,33 @@ void MainWindow::showMediaInfo(const QString &path)
         }
     }
 
-    QDialog dlg(this);
-    dlg.setWindowTitle(QStringLiteral("MediaInfo - ") + QFileInfo(path).fileName());
-    dlg.resize(660, 580);
-    auto *v = new QVBoxLayout(&dlg);
-    auto *txt = new QPlainTextEdit;
-    txt->setReadOnly(true);
-    txt->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-    txt->setPlainText(t);
-    v->addWidget(txt, 1);
-    auto *bb = new QDialogButtonBox;
-    auto *copyBtn = bb->addButton(QStringLiteral("Copiar"), QDialogButtonBox::ActionRole);
-    bb->addButton(QDialogButtonBox::Close);
-    v->addWidget(bb);
-    connect(copyBtn, &QPushButton::clicked, &dlg, [t] { QApplication::clipboard()->setText(t); });
-    connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-    connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::accept);
-    dlg.exec();
+    return t;
+}
+
+void MainWindow::updateFileInfo(const QString &path)
+{
+    if (!m_infoText)
+        return;
+    if (path.isEmpty()) {
+        m_infoText->setPlainText(QStringLiteral("Seleciona um ficheiro na lista para ver os metadados."));
+        return;
+    }
+    const QString t = fileInfoText(path);
+    m_infoText->setPlainText(t.isEmpty() ? QStringLiteral("Sem metadados.") : t);
+}
+
+void MainWindow::applyPreset(const QString &codec, const QString &qual)
+{
+    const int ci = m_codecCombo->findData(codec);
+    if (ci >= 0)
+        m_codecCombo->setCurrentIndex(ci);   // dispara onCodecChanged (codec + audio)
+    const CodecInfo *info = Codecs::find(codec);
+    if (info && info->honorsQuality) {
+        const int qi = m_qualCombo->findData(qual);
+        if (qi >= 0)
+            m_qualCombo->setCurrentIndex(qi);
+    }
+    statusBar()->showMessage(QStringLiteral("Preset aplicado: %1").arg(info ? info->name : codec));
 }
 
 void MainWindow::chooseOutput()

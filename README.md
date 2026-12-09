@@ -70,7 +70,7 @@ configurável (Sample Rate 48/44.1/96 kHz, Bit Depth 16/24/32-bit).
 
 ## Instalação
 
-Descarrega e corre **`SmartEncoder-Setup-2.5.0.exe`** (nas Releases). Instala a app com o
+Descarrega e corre **`SmartEncoder-Setup-2.6.0.exe`** (nas Releases). Instala a app com o
 **FFmpeg** e o **yt-dlp** já embutidos, cria atalhos no Menu Iniciar e, opcionalmente, no
 Ambiente de Trabalho. O instalador inclui, como componente opcional, o **codec NotchLC**
 (plugin QuickTime/AVI da Notch) necessário para a exportação NotchLC nativa.
@@ -78,13 +78,15 @@ Ambiente de Trabalho. O instalador inclui, como componente opcional, o **codec N
 ## Utilização
 
 1. Arrasta vídeos ou pastas para a lista (ou usa *Adicionar Vídeos* / *Pasta*).
-2. Escolhe o **codec de saída**, a **qualidade**, o **FPS**, o **modo de áudio** e a pasta.
+2. Usa os **presets rápidos** (NotchLC / HAP / DXV / ProRes / H.264) ou define à mão o
+   **codec**, **qualidade**, **FPS** e **modo de áudio** nas secções recolhíveis do painel
+   (estilo Adobe Media Encoder).
 3. Confere a **estimativa de tamanho** e carrega em **Converter**.
 
-Seleciona um ficheiro e carrega em **INFO** (ou faz duplo-clique) para ver os **metadados
-completos** (MediaInfo via ffprobe: container, codec, resolução, pixel format, cor, FPS,
-bitrate, áudio e todas as tags). O rodapé mostra **CPU / RAM / GPU** em tempo real durante
-a conversão e o download.
+Ao selecionar um ficheiro na lista, a secção **INFO DO FICHEIRO** mostra os **metadados
+completos** (via ffprobe: container, codec, resolução, pixel format, cor, FPS, bitrate,
+áudio e todas as tags) ali mesmo no painel. O rodapé mostra **CPU / RAM / GPU** em tempo
+real durante a conversão e o download.
 
 Saídas: HAP/NotchLC geram `<nome>_<codec>.mov` (vídeo sem áudio) + `<nome>.wav`. Nos outros
 codecs, por defeito gera-se um único `<nome>_<codec>.<ext>` com áudio embebido (ou vídeo +
@@ -123,7 +125,7 @@ scripts\build.cmd
 :: Deploy autónomo (exe + DLLs do Qt + FFmpeg) -> dist\SmartEncoder
 scripts\deploy.cmd
 
-:: Instalador (Inno Setup) -> installer_output\SmartEncoder-Setup-2.5.0.exe
+:: Instalador (Inno Setup) -> installer_output\SmartEncoder-Setup-2.6.0.exe
 ISCC.exe installer.iss
 ```
 
