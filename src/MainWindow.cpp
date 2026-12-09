@@ -15,6 +15,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMessageBox>
 #include <QProcess>
 #include <QFrame>
 #include <QGridLayout>
@@ -718,6 +719,11 @@ void MainWindow::onCodecChanged()
         m_audioModeCombo->blockSignals(false);
     }
 
+    if (m_convertBtn)
+        m_convertBtn->setText(id == QLatin1String("dxv_alpha")
+                                  ? QStringLiteral("ABRIR NO ALLEY")
+                                  : QStringLiteral("CONVERTER"));
+
     refreshNotchStatus();
     updateEstimate();
 }
@@ -726,6 +732,10 @@ void MainWindow::updateEstimate()
 {
     if (!m_estLabel || !m_codecCombo || !m_qualCombo)
         return;
+    if (m_codecCombo->currentData().toString() == QLatin1String("dxv_alpha")) {
+        m_estLabel->setText(QStringLiteral("DXV Alpha: abre no Resolume Alley (sem estimativa)."));
+        return;
+    }
     if (m_queue->count() == 0) {
         m_estLabel->setText(QStringLiteral("Estimativa: —"));
         return;
@@ -1006,6 +1016,11 @@ void MainWindow::startConvert()
         m_log->appendPlainText(QStringLiteral("! Lista vazia. Adiciona ficheiros primeiro."));
         return;
     }
+    // DXV com alpha nao e encodavel pelo FFmpeg -> hand-off para o Resolume Alley.
+    if (m_codecCombo->currentData().toString() == QLatin1String("dxv_alpha")) {
+        handoffToAlley();
+        return;
+    }
     if (Tools::resolve("ffmpeg", Settings::instance().ffmpegPath()).isEmpty()) {
         m_log->appendPlainText(QStringLiteral("! FFmpeg nao encontrado. Instala-o ou coloca-o em deps\\."));
         return;
@@ -1028,6 +1043,54 @@ void MainWindow::startConvert()
     m_log->clear();
     m_log->appendPlainText(QStringLiteral("== Inicio: %1 ficheiro(s) ==").arg(m_queue->count()));
     m_queue->start(out);
+}
+
+void MainWindow::handoffToAlley()
+{
+    // Reune os caminhos de entrada da fila.
+    QStringList inputs;
+    for (int r = 0; r < m_queue->count(); ++r) {
+        const QString p = m_queue->index(r, 0).data(Queue::PathRole).toString();
+        if (!p.isEmpty())
+            inputs << QDir::toNativeSeparators(p);
+    }
+    if (inputs.isEmpty()) {
+        m_log->appendPlainText(QStringLiteral("! Sem ficheiros para abrir no Alley."));
+        return;
+    }
+
+    QString alley = Tools::alley(Settings::instance().alleyPath());
+    if (alley.isEmpty()) {
+        const auto btn = QMessageBox::question(
+            this, QStringLiteral("Resolume Alley nao encontrado"),
+            QStringLiteral("O Resolume Alley e preciso para DXV com alpha e nao foi "
+                           "encontrado.\n\nQueres indicar o Alley.exe manualmente?"),
+            QMessageBox::Yes | QMessageBox::No);
+        if (btn != QMessageBox::Yes)
+            return;
+        const QString picked = QFileDialog::getOpenFileName(
+            this, QStringLiteral("Localizar Alley.exe"), QStringLiteral("C:/Program Files"),
+            QStringLiteral("Alley (Alley.exe);;Executaveis (*.exe)"));
+        if (picked.isEmpty())
+            return;
+        Settings::instance().setAlleyPath(picked);
+        alley = QDir::toNativeSeparators(picked);
+    }
+
+    if (!QProcess::startDetached(alley, inputs))
+        QProcess::startDetached(alley, {});   // fallback: abre sem argumentos
+
+    m_log->clear();
+    m_log->appendPlainText(QStringLiteral("== DXV Alpha: hand-off para o Resolume Alley =="));
+    m_log->appendPlainText(QStringLiteral("Alley: %1").arg(alley));
+    m_log->appendPlainText(QStringLiteral("Ficheiros (%1):").arg(inputs.size()));
+    for (const QString &p : inputs)
+        m_log->appendPlainText("  " + p);
+    m_log->appendPlainText(QString());
+    m_log->appendPlainText(QStringLiteral(
+        "No Alley: se os ficheiros nao aparecerem automaticamente, arrasta-os para a "
+        "janela. Depois escolhe uma opcao 'With Alpha' (DXV) e carrega em Convert."));
+    statusBar()->showMessage(QStringLiteral("Aberto no Resolume Alley para DXV com alpha."));
 }
 
 void MainWindow::cancelConvert()

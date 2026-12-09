@@ -41,6 +41,7 @@ tamanho**, consola de logs e **FFmpeg embutido** (nada para instalar à parte).
 | **HAP Alpha** | ✔ | HAP com canal alpha |
 | **HAP Q** | — | HAP Q (maior qualidade) |
 | **DXV (Resolume)** | — | Resolume DXV3 (DXT1, sem alpha) — media server |
+| **DXV Alpha (via Alley)** | ✔ | DXV com alpha — hand-off para o Resolume Alley (o FFmpeg não encoda DXV alpha) |
 | **ProRes 422 HQ** | — | Intermédio de alta qualidade |
 | **ProRes 4444** | ✔ | ProRes com canal alpha |
 | **AV1** | — | SVT-AV1 (CRF por qualidade) |
@@ -78,7 +79,7 @@ opções via fila de conversão.
 
 ## Instalação
 
-Descarrega **`SmartEncoder-v2.9.0-portable.zip`** (nas Releases), extrai e corre
+Descarrega **`SmartEncoder-v2.10.0-portable.zip`** (nas Releases), extrai e corre
 **`SmartEncoder.exe`** — versão **portátil**, com o **FFmpeg**, o **yt-dlp** e o **vtracer**
 já embutidos, nada para instalar. Para a exportação **NotchLC nativa**, o codec oficial da Notch (plugin
 QuickTime/AVI) tem de estar instalado no sistema; sem ele, a app faz fallback para ProRes
@@ -131,10 +132,21 @@ Smart Encoder converte-a para **SVG a cores** com o [vtracer](https://github.com
 Medium (equilibrado) ou High (mais cor e detalhe). SVG só aceita imagens — para vídeo ou
 sequências usa outro codec.
 
+## DXV com alpha (via Resolume Alley)
+
+O **FFmpeg não encoda DXV com alpha** — o seu encoder só faz DXV3 DXT1 (sem alpha), em
+qualquer versão. Para DXV com transparência, o Smart Encoder faz **hand-off para o
+[Resolume Alley](https://resolume.com/software/alley)** (ferramenta oficial gratuita, a
+única que encoda DXV alpha de forma fiável): escolhe o codec **DXV Alpha (via Resolume
+Alley)**, carrega em **Abrir no Alley**, e os ficheiros da fila abrem no Alley — lá escolhes
+uma opção *With Alpha* e carregas em Convert. A app deteta o Alley nas pastas habituais; se
+não o encontrar, pede para indicar o `Alley.exe` (fica guardado).
+
+> Em alternativa, para transparência com encode nativo (sem Alley), usa **HAP Alpha** — é
+> suportado e acelerado por GPU no Resolume.
+
 ## Roadmap (próximas versões)
 
-- **DXV com alpha** — o encoder desta build de FFmpeg só faz DXT1 (sem alpha); o alpha fica
-  para uma build com DXT5/YCoCg
 - **Barra de título personalizada** (frameless)
 
 ---
@@ -151,7 +163,7 @@ scripts\build.cmd
 :: Deploy autónomo (exe + DLLs do Qt + FFmpeg) -> dist\SmartEncoder
 scripts\deploy.cmd
 
-:: Instalador opcional (Inno Setup) -> installer_output\SmartEncoder-Setup-2.9.0.exe
+:: Instalador opcional (Inno Setup) -> installer_output\SmartEncoder-Setup-2.10.0.exe
 ISCC.exe installer.iss
 ```
 

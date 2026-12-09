@@ -52,6 +52,7 @@ private:
     void updateEstimate();
     void onCodecChanged();
     void startConvert();
+    void handoffToAlley();   // DXV com alpha -> abre os ficheiros no Resolume Alley
     void cancelConvert();
     void setRunning(bool running);
     void loadSettings();

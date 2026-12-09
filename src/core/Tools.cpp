@@ -111,6 +111,26 @@ QString vtracer()
     return inPath.isEmpty() ? QString() : inPath;
 }
 
+QString alley(const QString &override)
+{
+    if (!override.isEmpty() && QFileInfo::exists(override))
+        return QDir::toNativeSeparators(override);
+    const QStringList candidates = {
+        "C:/Program Files/Resolume Alley/Alley.exe",
+        "C:/Program Files/Resolume Arena/Alley.exe",
+        "C:/Program Files/Resolume Avenue/Alley.exe",
+        "C:/Program Files (x86)/Resolume Alley/Alley.exe",
+        "C:/Program Files (x86)/Resolume Arena/Alley.exe",
+        "C:/Program Files (x86)/Resolume Avenue/Alley.exe",
+    };
+    for (const QString &c : candidates) {
+        if (QFileInfo::exists(c))
+            return QDir::toNativeSeparators(c);
+    }
+    const QString inPath = QStandardPaths::findExecutable(QStringLiteral("Alley"));
+    return inPath.isEmpty() ? QString() : inPath;
+}
+
 QString ffmpegDir()
 {
     const QString ff = resolve(QStringLiteral("ffmpeg"));

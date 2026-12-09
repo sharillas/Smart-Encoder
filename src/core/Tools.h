@@ -25,6 +25,10 @@ QString ytdlp();
 // Caminho para o vtracer.exe (vetorizacao PNG/JPEG -> SVG), ou vazio se ausente.
 QString vtracer();
 
+// Caminho para o Resolume Alley.exe (hand-off DXV com alpha). 'override' tem
+// prioridade; senao procura nas pastas tipicas. Vazio se nao encontrado.
+QString alley(const QString &override = QString());
+
 // Pasta do ffmpeg embutido (para --ffmpeg-location do yt-dlp), ou vazio.
 QString ffmpegDir();
 

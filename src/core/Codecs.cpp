@@ -32,6 +32,7 @@ const QVector<CodecInfo> &all()
         {"hap_alpha",   "HAP Alpha",      ".mov", "hap_alpha",   true,  true,  false, "HAP com canal alpha"},
         {"hap_q",       "HAP Q",          ".mov", "hap_q",       false, true,  false, "HAP Q (maior qualidade)"},
         {"dxv",         "DXV (Resolume)", ".mov", "dxv",         false, true,  false, "Resolume DXV3 (DXT1) - media server, sem alpha"},
+        {"dxv_alpha",   "DXV Alpha (via Resolume Alley)", ".mov", "dxv", true, false, false, "DXV com alpha: abre no Resolume Alley (FFmpeg nao encoda DXV alpha)"},
         {"prores_hq",   "ProRes 422 HQ",  ".mov", "prores_hq",   false, true,  true,  ""},
         {"prores_4444", "ProRes 4444",    ".mov", "prores_4444", true,  true,  true,  "Com canal alpha"},
         {"h264",        "H.264",          ".mp4", "h264",        false, true,  true,  ""},

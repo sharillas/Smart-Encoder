@@ -45,6 +45,9 @@ public:
     QString importFps() const;              // fps de entrada p/ sequencias de imagens (default 60)
     void setImportFps(const QString &v);
 
+    QString alleyPath() const;              // caminho manual p/ o Resolume Alley.exe (DXV alpha)
+    void setAlleyPath(const QString &v);
+
     QString outputBits() const;             // "orig" | "8" | "10"
     void setOutputBits(const QString &v);
 
