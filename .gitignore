@@ -8,6 +8,15 @@ third_party/
 _demo/
 Claude outputs/
 Plugins_NotchLC/
+Throxel_videos/
+
+# Media de teste (nunca entra no repo; os assets sao imagens)
+*.mp4
+*.mov
+*.wav
+*.avi
+*.mkv
+*.tiff
 assets/screenshots/qt_*.png
 assets/screenshots/dwmtest.png
 
