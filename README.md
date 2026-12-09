@@ -56,6 +56,13 @@ estes). **FPS de saída** opcional (Original / 24 / 25 / 30 / 50 / 60) para todo
 — converte o frame rate duplicando/descartando frames (mantém a duração). Áudio `.wav`
 configurável (Sample Rate 48/44.1/96 kHz, Bit Depth 16/24/32-bit).
 
+**Cor na saída** (secção **COR**): **profundidade** (Original / 8-bit / 10-bit — 10-bit em
+H.265, AV1, ProRes e TIFF), **gama/range** (Original / Completa RGB full / Limitada TV), 
+**espaço de cor** (Original / BT.709) e **Reduzir banding** — suaviza degradês cortados
+(ex.: vídeos descarregados do LinkedIn). A gama e o espaço de cor são aplicados por
+*tagging* do stream (robusto mesmo em fontes sem tags de cor). Os downloads herdam estas
+opções via fila de conversão.
+
 > **NotchLC nativo (sem Adobe):** o Smart Encoder codifica NotchLC diretamente pelo codec
 > oficial da Notch (plugin QuickTime/AVI, `NotchLCCodec.dll`) através da API *Video for
 > Windows* — alimenta os frames ao codec (`ICCompress`), escreve um AVI NotchLC e faz
@@ -70,16 +77,18 @@ configurável (Sample Rate 48/44.1/96 kHz, Bit Depth 16/24/32-bit).
 
 ## Instalação
 
-Descarrega e corre **`SmartEncoder-Setup-2.6.0.exe`** (nas Releases). Instala a app com o
-**FFmpeg** e o **yt-dlp** já embutidos, cria atalhos no Menu Iniciar e, opcionalmente, no
-Ambiente de Trabalho. O instalador inclui, como componente opcional, o **codec NotchLC**
-(plugin QuickTime/AVI da Notch) necessário para a exportação NotchLC nativa.
+Descarrega **`SmartEncoder-v2.7.0-portable.zip`** (nas Releases), extrai e corre
+**`SmartEncoder.exe`** — versão **portátil**, com o **FFmpeg** e o **yt-dlp** já embutidos,
+nada para instalar. Para a exportação **NotchLC nativa**, o codec oficial da Notch (plugin
+QuickTime/AVI) tem de estar instalado no sistema; sem ele, a app faz fallback para ProRes
+422 HQ.
 
 ## Utilização
 
 1. Arrasta vídeos ou pastas para a lista (ou usa *Adicionar Vídeos* / *Pasta*).
 2. Usa os **presets rápidos** (NotchLC / HAP / DXV / ProRes / H.264) ou define à mão o
-   **codec**, **qualidade**, **FPS** e **modo de áudio** nas secções recolhíveis do painel
+   **codec**, **qualidade**, **FPS**, **modo de áudio** e as opções de **COR**
+   (profundidade, gama, espaço de cor, reduzir banding) nas secções recolhíveis do painel
    (estilo Adobe Media Encoder).
 3. Confere a **estimativa de tamanho** e carrega em **Converter**.
 
@@ -125,7 +134,7 @@ scripts\build.cmd
 :: Deploy autónomo (exe + DLLs do Qt + FFmpeg) -> dist\SmartEncoder
 scripts\deploy.cmd
 
-:: Instalador (Inno Setup) -> installer_output\SmartEncoder-Setup-2.6.0.exe
+:: Instalador opcional (Inno Setup) -> installer_output\SmartEncoder-Setup-2.7.0.exe
 ISCC.exe installer.iss
 ```
 
