@@ -44,6 +44,18 @@ void Settings::setAudioMode(const QString &v) { m_s.setValue("audioMode", v); }
 QString Settings::outputFps() const { return m_s.value("outputFps", "original").toString(); }
 void Settings::setOutputFps(const QString &v) { m_s.setValue("outputFps", v); }
 
+QString Settings::outputBits() const { return m_s.value("outputBits", "orig").toString(); }
+void Settings::setOutputBits(const QString &v) { m_s.setValue("outputBits", v); }
+
+QString Settings::colorRange() const { return m_s.value("colorRange", "orig").toString(); }
+void Settings::setColorRange(const QString &v) { m_s.setValue("colorRange", v); }
+
+QString Settings::colorSpace() const { return m_s.value("colorSpace", "orig").toString(); }
+void Settings::setColorSpace(const QString &v) { m_s.setValue("colorSpace", v); }
+
+bool Settings::deband() const { return m_s.value("deband", false).toBool(); }
+void Settings::setDeband(bool v) { m_s.setValue("deband", v); }
+
 QString Settings::downloadDir() const { return m_s.value("downloadDir").toString(); }
 void Settings::setDownloadDir(const QString &v) { m_s.setValue("downloadDir", v); }
 

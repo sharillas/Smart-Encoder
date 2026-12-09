@@ -25,6 +25,12 @@ const CodecInfo *find(const QString &id);
 // Regra de ouro: HAP e NotchLC exigem sempre .wav separado + video sem audio.
 bool forcesSeparateAudio(const QString &id);
 
+// pix_fmt desejado para o codec na profundidade pedida ("orig"|"8"|"10").
+QString pixFmtFor(const QString &id, const QString &bits);
+
+// True se o codec suporta saida a 10-bit.
+bool supportsTenBit(const QString &id);
+
 // Argumentos de video (sem audio) para um codec nativo do ffmpeg.
 // Vazio para codecs nao nativos (NotchLC, AV2).
 QStringList videoArgs(const QString &id, Quality q, int widthForBitrate = 1920,

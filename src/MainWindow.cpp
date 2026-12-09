@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
 #include <QDialog>
@@ -555,6 +556,45 @@ QWidget *MainWindow::buildSettingsPanel()
     }
     lay->addWidget(audSec);
 
+    // --- Seccao COR (profundidade / gama / espaco + deband) ---
+    auto *colSec = new CollapsibleSection(QStringLiteral("COR"), false);
+    {
+        auto *g = new QGridLayout;
+        g->setHorizontalSpacing(10);
+        g->setVerticalSpacing(8);
+        g->addWidget(new QLabel(QStringLiteral("Profundidade")), 0, 0);
+        m_bitsCombo = new QComboBox;
+        m_bitsCombo->addItem(QStringLiteral("Original"), "orig");
+        m_bitsCombo->addItem(QStringLiteral("8-bit"), "8");
+        m_bitsCombo->addItem(QStringLiteral("10-bit"), "10");
+        g->addWidget(m_bitsCombo, 0, 1);
+        g->addWidget(new QLabel(QStringLiteral("Gama (range)")), 1, 0);
+        m_rangeCombo = new QComboBox;
+        m_rangeCombo->addItem(QStringLiteral("Original"), "orig");
+        m_rangeCombo->addItem(QStringLiteral("Completa (RGB full / PC)"), "full");
+        m_rangeCombo->addItem(QStringLiteral("Limitada (TV / 16-235)"), "limited");
+        g->addWidget(m_rangeCombo, 1, 1);
+        g->addWidget(new QLabel(QStringLiteral("Espaco de cor")), 2, 0);
+        m_cspaceCombo = new QComboBox;
+        m_cspaceCombo->addItem(QStringLiteral("Original"), "orig");
+        m_cspaceCombo->addItem(QStringLiteral("BT.709 (HD)"), "bt709");
+        g->addWidget(m_cspaceCombo, 2, 1);
+        g->setColumnStretch(1, 1);
+        auto *cw = new QVBoxLayout;
+        cw->setSpacing(8);
+        cw->addLayout(g);
+        m_debandCheck = new QCheckBox(QStringLiteral("Reduzir banding (degrades)"));
+        cw->addWidget(m_debandCheck);
+        auto *cHint = new QLabel(QStringLiteral(
+            "10-bit so em H.265 / AV1 / ProRes / TIFF. \"Reduzir banding\" suaviza "
+            "degrades cortados (ex.: videos sacados do LinkedIn)."));
+        cHint->setProperty("role", "dim");
+        cHint->setWordWrap(true);
+        cw->addWidget(cHint);
+        colSec->setContentLayout(cw);
+    }
+    lay->addWidget(colSec);
+
     // --- Seccao INFO DO FICHEIRO (ffprobe, atualiza com a selecao) ---
     auto *infoSec = new CollapsibleSection(QStringLiteral("INFO DO FICHEIRO"), true);
     {
@@ -618,6 +658,17 @@ QWidget *MainWindow::buildSettingsPanel()
         Settings::instance().setBitDepth(m_bdCombo->currentData().toString());
         updateEstimate();
     });
+    connect(m_bitsCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+        Settings::instance().setOutputBits(m_bitsCombo->currentData().toString());
+    });
+    connect(m_rangeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+        Settings::instance().setColorRange(m_rangeCombo->currentData().toString());
+    });
+    connect(m_cspaceCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+        Settings::instance().setColorSpace(m_cspaceCombo->currentData().toString());
+    });
+    connect(m_debandCheck, &QCheckBox::toggled, this,
+            [this](bool on) { Settings::instance().setDeband(on); });
     connect(m_outEdit, &QLineEdit::editingFinished, this,
             [this] { Settings::instance().setOutputDir(m_outEdit->text()); });
 
@@ -727,6 +778,13 @@ void MainWindow::loadSettings()
     m_audioModeCombo->setCurrentIndex(ami >= 0 ? ami : 0);
     int fi = m_fpsCombo->findData(c.outputFps());
     m_fpsCombo->setCurrentIndex(fi >= 0 ? fi : 0);
+    int bi = m_bitsCombo->findData(c.outputBits());
+    m_bitsCombo->setCurrentIndex(bi >= 0 ? bi : 0);
+    int ri = m_rangeCombo->findData(c.colorRange());
+    m_rangeCombo->setCurrentIndex(ri >= 0 ? ri : 0);
+    int si = m_cspaceCombo->findData(c.colorSpace());
+    m_cspaceCombo->setCurrentIndex(si >= 0 ? si : 0);
+    m_debandCheck->setChecked(c.deband());
     if (m_dlOutEdit)
         m_dlOutEdit->setText(c.downloadDir());
     onCodecChanged();

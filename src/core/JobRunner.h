@@ -34,6 +34,8 @@ private:
     void startNotchRemux();            // AVI NotchLC -> .mov (-c copy)
     void cleanupNotch();
     void startTiffSequence();          // exporta video -> pasta de .tiff numerados
+    QStringList colorTagArgs() const;  // tags de gama/espaco de cor (ou vazio)
+    QString composeVf(const QString &base) const;  // deband (+ filtro base) juntos
     void beginProcess(const QStringList &args, int basePct, int spanPct);
     void handleStdout();
     void handleStderr();
@@ -48,6 +50,8 @@ private:
     QString m_input, m_outDir, m_base, m_wav, m_mov;
     QString m_sampleRate, m_bitDepth;
     QString m_outFps;                  // vazio = manter fps original
+    QString m_bits, m_range, m_cspace; // profundidade / gama / espaco de cor
+    bool m_deband = false;             // reduzir banding (gradfun)
     QString m_codec, m_effCodec;
     Quality m_quality = Quality::Medium;
     MediaInfo m_info;

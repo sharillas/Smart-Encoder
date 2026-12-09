@@ -31,6 +31,10 @@ void JobRunner::start(const QString &input, const QString &outputDir, const Medi
     m_outFps = cfg.outputFps();
     if (m_outFps == QLatin1String("original"))
         m_outFps.clear();
+    m_bits = cfg.outputBits();
+    m_range = cfg.colorRange();
+    m_cspace = cfg.colorSpace();
+    m_deband = cfg.deband();
 
     if (m_ffmpeg.isEmpty()) {
         fail(QStringLiteral("FFmpeg nao encontrado."));
@@ -119,6 +123,33 @@ void JobRunner::startAudio()
     beginProcess(args, 0, 50);
 }
 
+QStringList JobRunner::colorTagArgs() const
+{
+    // Gama e espaco de cor sao aplicados por TAGGING do stream de saida.
+    // (Conversao por filtro -zscale- aborta em fontes sem tags; o tagging
+    //  nunca falha e corrige a interpretacao do player.)
+    QStringList a;
+    if (m_range == QLatin1String("full"))
+        a << "-color_range" << "pc";
+    else if (m_range == QLatin1String("limited"))
+        a << "-color_range" << "tv";
+    if (m_cspace == QLatin1String("bt709"))
+        a << "-colorspace" << "bt709" << "-color_primaries" << "bt709"
+          << "-color_trc" << "bt709";
+    return a;
+}
+
+QString JobRunner::composeVf(const QString &base) const
+{
+    // Unico filtro de processamento: gradfun (deband). Robusto em qualquer fonte.
+    QStringList f;
+    if (m_deband)
+        f << QStringLiteral("gradfun=1.2:8");   // reduz banding em degrades
+    if (!base.isEmpty())
+        f << base;
+    return f.join(QLatin1Char(','));
+}
+
 void JobRunner::startVideo()
 {
     // Pipeline NotchLC nativo (VfW) quando aplicavel.
@@ -137,17 +168,35 @@ void JobRunner::startVideo()
                  .arg(QFileInfo(m_mov).fileName(),
                       m_separateAudio ? QString() : QStringLiteral("  (audio embebido)")));
 
-    const QStringList cargs =
+    QStringList cargs =
         Codecs::videoArgs(m_effCodec, m_quality, m_info.width, m_info.height, m_info.fps);
     if (cargs.isEmpty()) {
         fail(QStringLiteral("Codec '%1' sem suporte no FFmpeg.").arg(m_effCodec));
         return;
     }
 
+    // Profundidade de cor: substitui o -pix_fmt do codec pela variante pedida.
+    const QString pf = Codecs::pixFmtFor(m_effCodec, m_bits);
+    const int pfi = cargs.indexOf(QStringLiteral("-pix_fmt"));
+    if (!pf.isEmpty() && pfi >= 0 && pfi + 1 < cargs.size())
+        cargs[pfi + 1] = pf;
+
+    // Extrai o -vf base do codec (ex.: pad do DXV) para combinar com cor/deband.
+    QString baseVf;
+    const int vfi = cargs.indexOf(QStringLiteral("-vf"));
+    if (vfi >= 0 && vfi + 1 < cargs.size()) {
+        baseVf = cargs.at(vfi + 1);
+        cargs.removeAt(vfi + 1);
+        cargs.removeAt(vfi);
+    }
+    const QString vf = composeVf(baseVf);
+
     QStringList args = {"-y", "-i", m_input};
     const bool embed = !m_separateAudio && m_info.hasAudio;
     if (!embed)
         args += "-an";
+    if (!vf.isEmpty())
+        args += {"-vf", vf};
     args += cargs;
     if (embed) {
         // Audio embebido: AAC em .mp4, PCM em .mov.
@@ -156,6 +205,11 @@ void JobRunner::startVideo()
         else
             args += {"-c:a", m_bitDepth, "-ar", m_sampleRate};
     }
+    // Tags BT.709 apenas em codecs de video "normais" (ignorado por HAP/DXV).
+    if (m_effCodec == QLatin1String("h264") || m_effCodec == QLatin1String("h265")
+        || m_effCodec == QLatin1String("av1") || m_effCodec == QLatin1String("prores_hq")
+        || m_effCodec == QLatin1String("prores_4444"))
+        args += colorTagArgs();
     if (!m_outFps.isEmpty())
         args += {"-r", m_outFps};
     args += {"-progress", "pipe:1", "-nostats", m_mov};
@@ -176,10 +230,14 @@ void JobRunner::startTiffSequence()
     emit log(QStringLiteral("   video -> %1\\  (sequencia TIFF, um .tiff por frame)")
                  .arg(QFileInfo(seqDir).fileName()));
 
+    const QString pf = Codecs::pixFmtFor(QStringLiteral("tiff_seq"), m_bits);
     QStringList args = {
         "-y", "-i", m_input, "-an",
-        "-c:v", "tiff", "-pix_fmt", "rgba",
+        "-c:v", "tiff", "-pix_fmt", pf.isEmpty() ? QStringLiteral("rgba") : pf,
     };
+    const QString vf = composeVf(QString());
+    if (!vf.isEmpty())
+        args += {"-vf", vf};
     if (!m_outFps.isEmpty())
         args += {"-r", m_outFps};
     args += {"-progress", "pipe:1", "-nostats", pattern};
@@ -219,9 +277,10 @@ void JobRunner::startNotchVideo()
     {
         QTextStream ts(&bf);
         ts << "@echo off\r\n";
+        const QString nvf = composeVf(QStringLiteral("vflip"));  // deband/cor + vflip
         ts << '"' << QDir::toNativeSeparators(m_ffmpeg) << '"'
            << " -nostdin -hide_banner -i \"" << QDir::toNativeSeparators(m_input) << "\""
-           << " -an -vf vflip -pix_fmt bgra";
+           << " -an -vf " << nvf << " -pix_fmt bgra";
         if (!m_outFps.isEmpty())
             ts << " -r " << m_outFps;   // converte o fps antes de alimentar o codec
         ts << " -f rawvideo pipe:1 | "

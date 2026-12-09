@@ -59,6 +59,34 @@ bool forcesSeparateAudio(const QString &id)
            || id == QLatin1String("dxv") || id == QLatin1String("tiff_seq");
 }
 
+bool supportsTenBit(const QString &id)
+{
+    return id == QLatin1String("h265") || id == QLatin1String("av1")
+           || id == QLatin1String("prores_hq") || id == QLatin1String("prores_4444")
+           || id == QLatin1String("tiff_seq");
+}
+
+QString pixFmtFor(const QString &id, const QString &bits)
+{
+    const bool ten = (bits == QLatin1String("10"));
+    const bool eight = (bits == QLatin1String("8"));
+    if (id == "hap" || id == "hap_alpha" || id == "hap_q" || id == "dxv")
+        return QStringLiteral("rgba");
+    if (id == "tiff_seq")
+        return ten ? QStringLiteral("rgba64le") : QStringLiteral("rgba");
+    if (id == "prores_hq")
+        return QStringLiteral("yuv422p10le");      // ProRes HQ e sempre 10-bit
+    if (id == "prores_4444")
+        return QStringLiteral("yuva444p10le");
+    if (id == "h264")
+        return QStringLiteral("yuv420p");          // libopenh264: 8-bit
+    if (id == "h265")
+        return ten ? QStringLiteral("yuv420p10le") : QStringLiteral("yuv420p");
+    if (id == "av1")
+        return eight ? QStringLiteral("yuv420p") : QStringLiteral("yuv420p10le");
+    return QString();
+}
+
 double bitrateMbps(const QString &id, Quality q, int w, int h, double fps)
 {
     if (w <= 0 || h <= 0)

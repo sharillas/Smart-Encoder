@@ -42,6 +42,18 @@ public:
     QString outputFps() const;              // "original" | "24" | "25" | "30" | "50" | "60"
     void setOutputFps(const QString &v);
 
+    QString outputBits() const;             // "orig" | "8" | "10"
+    void setOutputBits(const QString &v);
+
+    QString colorRange() const;             // "orig" | "full" | "limited"
+    void setColorRange(const QString &v);
+
+    QString colorSpace() const;             // "orig" | "bt709" | "bt2020"
+    void setColorSpace(const QString &v);
+
+    bool deband() const;                    // reduzir banding (gradfun)
+    void setDeband(bool v);
+
     QString downloadDir() const;            // pasta de downloads (yt-dlp)
     void setDownloadDir(const QString &v);
 
