@@ -13,6 +13,7 @@ class QPlainTextEdit;
 class Queue;
 class Downloader;
 class SysMonitor;
+class UpdateChecker;
 
 // Janela principal do Smart Encoder (layout tipo Adobe Media Encoder).
 class MainWindow : public QMainWindow
@@ -59,6 +60,8 @@ private:
 
     Queue *m_queue = nullptr;
     QTableView *m_table = nullptr;
+    UpdateChecker *m_updater = nullptr;
+    QLabel *m_updateLabel = nullptr;        // aviso de nova versao (header)
 
     QLineEdit *m_outEdit = nullptr;
     QComboBox *m_codecCombo = nullptr;

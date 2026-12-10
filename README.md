@@ -79,11 +79,21 @@ opções via fila de conversão.
 
 ## Instalação
 
-Descarrega **`SmartEncoder-v2.10.1-portable.zip`** (nas Releases), extrai e corre
-**`SmartEncoder.exe`** — versão **portátil**, com o **FFmpeg**, o **yt-dlp** e o **vtracer**
-já embutidos, nada para instalar. Para a exportação **NotchLC nativa**, o codec oficial da Notch (plugin
-QuickTime/AVI) tem de estar instalado no sistema; sem ele, a app faz fallback para ProRes
-422 HQ.
+Duas opções nas **Releases**:
+
+- **Instalador** — `SmartEncoder-Setup-2.11.0.exe`: instala em *Program Files*, cria atalhos
+  no Menu Iniciar (e opcionalmente no Ambiente de Trabalho), traz desinstalador e, como
+  componente opcional, o **codec NotchLC** (plugin QuickTime/AVI da Notch) para a exportação
+  NotchLC nativa.
+- **Portátil** — `SmartEncoder-v2.11.0-portable.exe`: um `.exe` auto-extraível; corre,
+  extrai a pasta **SmartEncoder** e abres o **`SmartEncoder.exe`**. Não instala nada.
+
+Ambas trazem o **FFmpeg**, o **yt-dlp** e o **vtracer** já embutidos. Para a exportação
+**NotchLC nativa** o codec oficial da Notch tem de estar no sistema; sem ele, a app faz
+fallback para ProRes 422 HQ.
+
+A app **verifica automaticamente** se há versão mais recente no GitHub (quando há internet)
+e mostra um aviso discreto no cabeçalho com o link para descarregar.
 
 ## Utilização
 
@@ -154,7 +164,8 @@ não o encontrar, pede para indicar o `Alley.exe` (fica guardado).
 ## Compilar a partir do código
 
 Requisitos (Windows x64): **Qt 6.8**, **MSVC (VS2022 Build Tools)**, **CMake + Ninja**,
-**Inno Setup 6** (para o instalador). O projeto usa um `FFmpeg` (build LGPL) embutido no deploy.
+**Inno Setup 7** (para o instalador) e **Python + Pillow** (para o teste de cor). O projeto
+usa um `FFmpeg` (build LGPL) embutido no deploy.
 
 ```bat
 :: Build
@@ -163,8 +174,11 @@ scripts\build.cmd
 :: Deploy autónomo (exe + DLLs do Qt + FFmpeg) -> dist\SmartEncoder
 scripts\deploy.cmd
 
-:: Instalador opcional (Inno Setup) -> installer_output\SmartEncoder-Setup-2.10.1.exe
+:: Instalador (Inno Setup) -> installer_output\SmartEncoder-Setup-2.11.0.exe
 ISCC.exe installer.iss
+
+:: Rede de seguranca de cor (verifica que nenhum codec troca canais R/G/B)
+python scripts\color_check.py
 ```
 
 > O deploy embute o FFmpeg, o `yt-dlp` (`third_party/yt-dlp/yt-dlp.exe`) e o `vtracer`

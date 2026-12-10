@@ -12,7 +12,11 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
     app.setApplicationName("Smart Encoder");
     app.setOrganizationName("Smart");
-    app.setApplicationVersion("2.0.0");
+#ifdef SE_VERSION
+    app.setApplicationVersion(QStringLiteral(SE_VERSION));
+#else
+    app.setApplicationVersion(QStringLiteral("0.0.0"));
+#endif
 
     QFont base("Segoe UI", 10);
     app.setFont(base);

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(SmartEncoder VERSION 2.10.1 LANGUAGES CXX)
+project(SmartEncoder VERSION 2.11.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -11,7 +11,7 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Network)
 qt_standard_project_setup()
 
 set(SE_SOURCES
@@ -26,6 +26,7 @@ set(SE_SOURCES
     src/core/Downloader.cpp
     src/core/SysMonitor.cpp
     src/core/Queue.cpp
+    src/core/UpdateChecker.cpp
     src/ui/ProgressDelegate.cpp
     src/ui/CollapsibleSection.cpp
     resources/resources.qrc
@@ -47,6 +48,7 @@ set(SE_HEADERS
     src/core/Downloader.h
     src/core/SysMonitor.h
     src/core/Queue.h
+    src/core/UpdateChecker.h
     src/ui/ProgressDelegate.h
     src/ui/CollapsibleSection.h
 )
@@ -54,7 +56,8 @@ set(SE_HEADERS
 qt_add_executable(SmartEncoder WIN32 ${SE_SOURCES} ${SE_HEADERS})
 
 target_include_directories(SmartEncoder PRIVATE src src/core)
-target_link_libraries(SmartEncoder PRIVATE Qt6::Widgets)
+target_link_libraries(SmartEncoder PRIVATE Qt6::Widgets Qt6::Network)
+target_compile_definitions(SmartEncoder PRIVATE SE_VERSION="${PROJECT_VERSION}")
 
 if(WIN32)
     target_link_libraries(SmartEncoder PRIVATE dwmapi pdh)

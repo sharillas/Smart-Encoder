@@ -6,7 +6,7 @@
 ; =====================================================================
 
 #define MyAppName "Smart Encoder"
-#define MyAppVersion "2.10.1"
+#define MyAppVersion "2.11.0"
 #define MyAppPublisher "Smart"
 #define MyAppExeName "SmartEncoder.exe"
 

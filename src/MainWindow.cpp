@@ -45,6 +45,9 @@
 #include "core/Downloader.h"
 #include "core/Queue.h"
 #include "core/Settings.h"
+#include "core/UpdateChecker.h"
+#include <QDesktopServices>
+#include <QTimer>
 #include "core/SysMonitor.h"
 #include "core/Tools.h"
 #include "ui/CollapsibleSection.h"
@@ -165,6 +168,23 @@ void MainWindow::showEvent(QShowEvent *e)
     if (!once) {
         once = true;
         enableDarkTitleBar(winId());
+
+        // Verificacao de nova versao (se houver internet; falha em silencio).
+        m_updater = new UpdateChecker(this);
+        connect(m_updater, &UpdateChecker::updateAvailable, this,
+                [this](const QString &ver, const QString &url) {
+                    if (!m_updateLabel)
+                        return;
+                    m_updateLabel->setText(
+                        QStringLiteral("<a href=\"%1\" style=\"color:#2dd4bf;text-decoration:none;\">"
+                                       "⬆ Nova versao v%2 — descarregar</a>")
+                            .arg(url, ver));
+                    m_updateLabel->setVisible(true);
+                    statusBar()->showMessage(
+                        QStringLiteral("Nova versao v%1 disponivel no GitHub.").arg(ver));
+                });
+        QTimer::singleShot(1500, this,
+                           [this] { m_updater->check(QApplication::applicationVersion()); });
     }
 }
 
@@ -194,6 +214,15 @@ QWidget *MainWindow::buildHeader()
 
     lay->addWidget(sub);
     lay->addStretch(1);
+
+    // Aviso de nova versao (escondido ate haver update).
+    m_updateLabel = new QLabel;
+    m_updateLabel->setObjectName(QStringLiteral("updateLabel"));
+    m_updateLabel->setTextFormat(Qt::RichText);
+    m_updateLabel->setOpenExternalLinks(true);
+    m_updateLabel->setVisible(false);
+    lay->addWidget(m_updateLabel);
+
     return header;
 }
 
