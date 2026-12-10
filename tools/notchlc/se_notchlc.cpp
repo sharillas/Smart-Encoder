@@ -2,15 +2,16 @@
 // se_notchlc.exe  -  Encoder nativo NotchLC (Smart Encoder)
 //
 // Usa o codec VfW "VIDC.NLC1" (NotchLCCodec.dll) via ICCompress para
-// escrever um AVI NotchLC. O Smart Encoder alimenta frames BGRA
+// escrever um AVI NotchLC. O Smart Encoder alimenta frames RGBA
 // (bottom-up) pelo stdin; depois o ffmpeg faz remux -c copy para .mov.
+// (O DIB e 32-bit BI_RGB mas o codec NLC1 le os bytes como RGBA.)
 // Nao depende do Adobe nem de licenca Notch (APT).
 //
 //   se_notchlc.exe --check
 //       -> 0 se o codec NotchLC abre para compressao; !=0 caso contrario.
 //
 //   se_notchlc.exe <W> <H> <fpsN> <fpsD> <quality> <out.avi>
-//       -> le frames BGRA (W*H*4, bottom-up) do stdin, codifica NotchLC,
+//       -> le frames RGBA (W*H*4, bottom-up) do stdin, codifica NotchLC,
 //          escreve <out.avi>. (quality e reservado; o NotchLC usa a sua
 //          qualidade nativa constante.)
 // =====================================================================
@@ -97,7 +98,7 @@ int main(int argc, char **argv)
     in.biWidth = W;
     in.biHeight = H;              // positivo = bottom-up (o ffmpeg faz vflip)
     in.biPlanes = 1;
-    in.biBitCount = 32;           // BGRA
+    in.biBitCount = 32;           // 32-bit; o codec NLC1 le como RGBA
     in.biCompression = BI_RGB;
     in.biSizeImage = (DWORD)W * H * 4;
 

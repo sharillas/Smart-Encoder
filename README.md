@@ -79,7 +79,7 @@ opções via fila de conversão.
 
 ## Instalação
 
-Descarrega **`SmartEncoder-v2.10.0-portable.zip`** (nas Releases), extrai e corre
+Descarrega **`SmartEncoder-v2.10.1-portable.zip`** (nas Releases), extrai e corre
 **`SmartEncoder.exe`** — versão **portátil**, com o **FFmpeg**, o **yt-dlp** e o **vtracer**
 já embutidos, nada para instalar. Para a exportação **NotchLC nativa**, o codec oficial da Notch (plugin
 QuickTime/AVI) tem de estar instalado no sistema; sem ele, a app faz fallback para ProRes
@@ -163,7 +163,7 @@ scripts\build.cmd
 :: Deploy autónomo (exe + DLLs do Qt + FFmpeg) -> dist\SmartEncoder
 scripts\deploy.cmd
 
-:: Instalador opcional (Inno Setup) -> installer_output\SmartEncoder-Setup-2.10.0.exe
+:: Instalador opcional (Inno Setup) -> installer_output\SmartEncoder-Setup-2.10.1.exe
 ISCC.exe installer.iss
 ```
 

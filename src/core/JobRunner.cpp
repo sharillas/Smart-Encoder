@@ -382,7 +382,7 @@ void JobRunner::startNotchVideo()
                << " -i \"" << QDir::toNativeSeparators(m_seqPattern) << "\"";
         else
             ts << " -i \"" << QDir::toNativeSeparators(m_input) << "\"";
-        ts << " -an -vf " << nvf << " -pix_fmt bgra";
+        ts << " -an -vf " << nvf << " -pix_fmt rgba";   // o codec NLC1 interpreta como RGBA
         if (!m_outFps.isEmpty())
             ts << " -r " << m_outFps;   // converte o fps antes de alimentar o codec
         ts << " -f rawvideo pipe:1 | "

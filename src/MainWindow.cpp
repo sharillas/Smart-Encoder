@@ -512,6 +512,10 @@ QWidget *MainWindow::buildSettingsPanel()
         m_qualCombo->addItem(QStringLiteral("Normal"), "normal");
         m_qualCombo->addItem(QStringLiteral("Medium"), "medium");
         m_qualCombo->addItem(QStringLiteral("High"), "high");
+        m_qualCombo->setToolTip(QStringLiteral(
+            "HAP, DXV, NotchLC e Sequencia TIFF usam a sua qualidade nativa constante, "
+            "por isso o seletor fica desativado nesses codecs. Em H.264/H.265/AV1/ProRes "
+            "e ajustavel."));
         g->addWidget(m_qualCombo, 1, 1);
         g->addWidget(new QLabel(QStringLiteral("FPS de saida")), 2, 0);
         m_fpsCombo = new QComboBox;
