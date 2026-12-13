@@ -42,7 +42,7 @@ void JobRunner::start(const QString &input, const QString &outputDir, const Medi
     if (m_codec == QLatin1String("svg")) {
         if (!m_isImage) {
             fail(QStringLiteral("SVG so aceita imagens (PNG/JPEG...). "
-                                "Para video ou sequencia, escolhe outro codec."));
+                                "Para vídeo ou sequência, escolhe outro codec."));
             return;
         }
         m_svgOut = QDir(outputDir).filePath(m_base + ".svg");
@@ -71,7 +71,7 @@ void JobRunner::start(const QString &input, const QString &outputDir, const Medi
     m_deband = cfg.deband();
 
     if (m_ffmpeg.isEmpty()) {
-        fail(QStringLiteral("FFmpeg nao encontrado."));
+        fail(QStringLiteral("FFmpeg não encontrado."));
         return;
     }
 
@@ -83,7 +83,7 @@ void JobRunner::start(const QString &input, const QString &outputDir, const Medi
             m_useNotchNative = true;   // mantem effCodec = notchlc
             emit log(QStringLiteral("   NotchLC nativo (VfW): encode direto pelo codec da Notch, sem Adobe."));
         } else {
-            emit log(QStringLiteral("   NotchLC: codec nativo nao detetado -> fallback ProRes 422 HQ."));
+            emit log(QStringLiteral("   NotchLC: codec nativo não detetado -> fallback ProRes 422 HQ."));
             emit log(QStringLiteral("   (Instala o plugin QuickTime/AVI da Notch para exportar NotchLC.)"));
             m_effCodec = "prores_hq";
         }
@@ -109,7 +109,7 @@ void JobRunner::start(const QString &input, const QString &outputDir, const Medi
     QDir().mkpath(outputDir);
 
     emit log(QStringLiteral(">> %1  [%2]").arg(QFileInfo(input).fileName(), m_effCodec));
-    emit log(QStringLiteral("   audio=%1  %2x%3 @%4fps  %5s  | audio: %6")
+    emit log(QStringLiteral("   áudio=%1  %2x%3 @%4fps  %5s  | áudio: %6")
                  .arg(m_info.hasAudio ? "sim" : "nao")
                  .arg(m_info.width).arg(m_info.height)
                  .arg(m_info.fps, 0, 'f', 0)
@@ -141,7 +141,7 @@ void JobRunner::cancel()
 void JobRunner::startAudio()
 {
     m_step = Step::Audio;
-    emit log(QStringLiteral("   audio -> %1 (%2 @ %3 Hz)")
+    emit log(QStringLiteral("   áudio -> %1 (%2 @ %3 Hz)")
                  .arg(QFileInfo(m_wav).fileName(), m_bitDepth, m_sampleRate));
 
     QStringList args;
@@ -209,9 +209,9 @@ void JobRunner::startVideo()
     }
 
     m_step = Step::Video;
-    emit log(QStringLiteral("   video -> %1%2")
+    emit log(QStringLiteral("   vídeo -> %1%2")
                  .arg(QFileInfo(m_mov).fileName(),
-                      m_separateAudio ? QString() : QStringLiteral("  (audio embebido)")));
+                      m_separateAudio ? QString() : QStringLiteral("  (áudio embebido)")));
 
     QStringList cargs =
         Codecs::videoArgs(m_effCodec, m_quality, m_info.width, m_info.height, m_info.fps);
@@ -273,7 +273,7 @@ void JobRunner::startTiffSequence()
     QDir().mkpath(seqDir);
     const QString pattern = QDir(seqDir).filePath(m_base + "_%05d.tiff");
 
-    emit log(QStringLiteral("   video -> %1\\  (sequencia TIFF, um .tiff por frame)")
+    emit log(QStringLiteral("   vídeo -> %1\\  (sequência TIFF, um .tiff por frame)")
                  .arg(QFileInfo(seqDir).fileName()));
 
     const QString pf = Codecs::pixFmtFor(QStringLiteral("tiff_seq"), m_bits);
@@ -294,7 +294,7 @@ void JobRunner::startSvg()
 {
     const QString vt = Tools::vtracer();
     if (vt.isEmpty()) {
-        fail(QStringLiteral("vtracer nao encontrado (vetorizador PNG/JPEG -> SVG). "
+        fail(QStringLiteral("vtracer não encontrado (vetorizador PNG/JPEG -> SVG). "
                             "Verifica third_party/vtracer no deploy."));
         return;
     }
@@ -332,13 +332,13 @@ void JobRunner::startSvg()
                     emit progress(100);
                     emit finished(true, QStringLiteral("SVG criado."), QString(), m_svgOut);
                 } else {
-                    fail(QStringLiteral("vtracer falhou (codigo %1).").arg(code));
+                    fail(QStringLiteral("vtracer falhou (código %1).").arg(code));
                 }
             });
     emit progress(5);
     m_proc->start(vt, args);
     if (!m_proc->waitForStarted(5000))
-        fail(QStringLiteral("Nao foi possivel iniciar o vtracer."));
+        fail(QStringLiteral("Não foi possível iniciar o vtracer."));
 }
 
 void JobRunner::startNotchVideo()
@@ -364,14 +364,14 @@ void JobRunner::startNotchVideo()
     QFile::remove(QDir(m_outDir).filePath("." + m_base + "_nlc_tmp.avi"));   // restos de versoes antigas
 
     const QString helper = Tools::notchHelper();
-    emit log(QStringLiteral("   video -> %1  (NotchLC nativo, %2x%3)")
+    emit log(QStringLiteral("   vídeo -> %1  (NotchLC nativo, %2x%3)")
                  .arg(QFileInfo(m_mov).fileName()).arg(W).arg(H));
 
     // Pipeline num unico shell: ffmpeg decode (RGBA, vflip) | se_notchlc -> .mov.
     // Um pipe de shell e fiavel (o encadeamento de dois QProcess bloqueia no fim).
     QFile bf(m_notchBatch);
     if (!bf.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        fail(QStringLiteral("Nao foi possivel criar o script NotchLC."));
+        fail(QStringLiteral("Não foi possível criar o script NotchLC."));
         return;
     }
     {
@@ -497,7 +497,7 @@ void JobRunner::procFinished(int code, QProcess::ExitStatus status)
             // 12 = erro de escrita no helper (disco cheio?); o .mov parcial ja foi apagado.
             fail(code == 12
                      ? QStringLiteral("Falha a escrever o NotchLC (disco cheio?).")
-                     : QStringLiteral("Falha no encode NotchLC nativo (codigo %1).").arg(code));
+                     : QStringLiteral("Falha no encode NotchLC nativo (código %1).").arg(code));
             return;
         }
         emit progress(100);
@@ -509,7 +509,7 @@ void JobRunner::procFinished(int code, QProcess::ExitStatus status)
 
     if (m_step == Step::Audio) {
         if (!ok) {
-            fail(QStringLiteral("Falha na extracao de audio (codigo %1).").arg(code));
+            fail(QStringLiteral("Falha na extração de áudio (código %1).").arg(code));
             return;
         }
         m_audioOk = true;
@@ -520,7 +520,7 @@ void JobRunner::procFinished(int code, QProcess::ExitStatus status)
 
     if (m_step == Step::Video) {
         if (!ok || !QFileInfo::exists(m_mov)) {
-            fail(QStringLiteral("Falha na codificacao de video (codigo %1).").arg(code));
+            fail(QStringLiteral("Falha na codificação de vídeo (código %1).").arg(code));
             return;
         }
         emit progress(100);
@@ -528,7 +528,7 @@ void JobRunner::procFinished(int code, QProcess::ExitStatus status)
             emit log(QStringLiteral("   OK: %1  +  %2")
                          .arg(QFileInfo(m_wav).fileName(), QFileInfo(m_mov).fileName()));
         else
-            emit log(QStringLiteral("   OK: %1  (audio embebido)").arg(QFileInfo(m_mov).fileName()));
+            emit log(QStringLiteral("   OK: %1  (áudio embebido)").arg(QFileInfo(m_mov).fileName()));
         emit finished(true, QStringLiteral("Concluido."), m_wav, m_mov);
         return;
     }

@@ -17,8 +17,12 @@ public:
     void check(const QString &currentVersion);
 
 signals:
-    // Emitido so quando ha uma versao mais recente disponivel.
+    // Ha uma versao mais recente disponivel.
     void updateAvailable(const QString &latestVersion, const QString &releaseUrl);
+    // A versao instalada e a mais recente (ou mais nova que a publicada).
+    void upToDate(const QString &latestVersion);
+    // Sem internet / GitHub indisponivel / resposta invalida.
+    void checkFailed();
 
 private:
     QNetworkAccessManager *m_nam = nullptr;

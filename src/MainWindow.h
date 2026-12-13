@@ -10,6 +10,7 @@ class QProgressBar;
 class QPushButton;
 class QCheckBox;
 class QPlainTextEdit;
+class QSplitter;
 class Queue;
 class Downloader;
 class SysMonitor;
@@ -35,9 +36,15 @@ private:
     QWidget *buildConvertTab();
     QWidget *buildDownloadTab();
     QWidget *buildQueuePanel();
-    QWidget *buildSettingsPanel();
+    QWidget *buildSettingsPanel();      // conteudo das definicoes (presets/saida/video/...)
+    QWidget *buildSidebar();            // barra lateral direita que contem as definicoes
     QWidget *buildActionsBar();
     QWidget *buildLogPanel();
+    void buildFooter();                 // rodape: versao/atualizacao, copyright, CPU/RAM/GPU
+
+    void setSidebarVisible(bool on);    // mostra/esconde a barra lateral (guardado)
+    void runUpdateCheck();              // verifica a ultima versao no GitHub
+    void setVersionState(const QString &html);
 
     void startDownload();
     void chooseDownloadDir();
@@ -62,6 +69,12 @@ private:
     QTableView *m_table = nullptr;
     UpdateChecker *m_updater = nullptr;
     QLabel *m_updateLabel = nullptr;        // aviso de nova versao (header)
+    QLabel *m_versionLabel = nullptr;       // rodape: versao + estado da atualizacao
+    bool m_updateChecking = false;
+
+    QSplitter *m_mainSplit = nullptr;       // [separadores | barra lateral]
+    QWidget *m_sidebar = nullptr;           // barra lateral de definicoes
+    QPushButton *m_sidebarBtn = nullptr;    // botao no cabecalho que abre/fecha a barra
 
     QLineEdit *m_outEdit = nullptr;
     QComboBox *m_codecCombo = nullptr;

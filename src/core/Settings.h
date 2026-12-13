@@ -72,6 +72,12 @@ public:
     QString lastInputDir() const;
     void setLastInputDir(const QString &v);
 
+    bool sidebarVisible() const;            // barra lateral de definicoes aberta?
+    void setSidebarVisible(bool v);
+
+    int sidebarWidth() const;               // largura da barra lateral (px)
+    void setSidebarWidth(int v);
+
 private:
     Settings();
     QSettings m_s;

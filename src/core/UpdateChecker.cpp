@@ -50,17 +50,25 @@ void UpdateChecker::check(const QString &currentVersion)
     QNetworkReply *reply = m_nam->get(req);
     connect(reply, &QNetworkReply::finished, this, [this, reply] {
         reply->deleteLater();
-        if (reply->error() != QNetworkReply::NoError)
-            return;   // sem internet / erro -> silencio
-        const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-        if (!doc.isObject())
+        if (reply->error() != QNetworkReply::NoError) {
+            emit checkFailed();   // sem internet / erro
             return;
+        }
+        const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        if (!doc.isObject()) {
+            emit checkFailed();
+            return;
+        }
         const QJsonObject o = doc.object();
         const QString tag = cleanTag(o.value(QStringLiteral("tag_name")).toString());
         QString url = o.value(QStringLiteral("html_url")).toString();
         if (url.isEmpty())
             url = QStringLiteral("https://github.com/sharillas/Smart-Encoder/releases/latest");
-        if (!tag.isEmpty() && compareVersions(tag, m_current) > 0)
+        if (tag.isEmpty())
+            emit checkFailed();
+        else if (compareVersions(tag, m_current) > 0)
             emit updateAvailable(tag, url);
+        else
+            emit upToDate(tag);
     });
 }

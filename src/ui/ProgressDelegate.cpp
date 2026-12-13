@@ -11,20 +11,27 @@ void ProgressDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
     const int pct = qBound(0, index.data(Queue::ProgressRole).toInt(), 100);
     const int st = index.data(Queue::StateRole).toInt();
 
-    QColor fill(0x2d, 0xd4, 0xbf);                 // teal
+    QRect r = option.rect.adjusted(10, 9, -10, -9);
+    const double radius = 5.0;
+
+    // Em curso: gradiente da marca (ciano -> azul do logotipo). Estados finais: cor solida.
+    QBrush fill;
     if (st == int(JobState::Failed)) fill = QColor(0xf8, 0x71, 0x71);
-    else if (st == int(JobState::Cancelled)) fill = QColor(0x9a, 0xa3, 0xb2);
+    else if (st == int(JobState::Cancelled)) fill = QColor(0x64, 0x74, 0x8a);
     else if (st == int(JobState::Done)) fill = QColor(0x34, 0xd3, 0x99);
+    else {
+        QLinearGradient g(r.topLeft(), r.topRight());
+        g.setColorAt(0.0, QColor(0x45, 0xc0, 0xf6));
+        g.setColorAt(1.0, QColor(0x3a, 0x86, 0xf2));
+        fill = g;
+    }
 
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, true);
 
-    QRect r = option.rect.adjusted(10, 9, -10, -9);
-    const double radius = 5.0;
-
     // trilho
     painter->setPen(Qt::NoPen);
-    painter->setBrush(QColor(0x17, 0x1b, 0x24));
+    painter->setBrush(QColor(0x14, 0x1c, 0x28));
     painter->drawRoundedRect(r, radius, radius);
 
     // preenchimento
@@ -36,7 +43,7 @@ void ProgressDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opti
     }
 
     // texto
-    painter->setPen(QColor(0xe6, 0xea, 0xf0));
+    painter->setPen(QColor(0xe6, 0xed, 0xf5));
     QFont fnt = option.font;
     fnt.setPointSize(9);
     painter->setFont(fnt);

@@ -73,3 +73,9 @@ void Settings::setDownloadRes(const QString &v) { m_s.setValue("downloadRes", v)
 
 QString Settings::lastInputDir() const { return m_s.value("lastInputDir").toString(); }
 void Settings::setLastInputDir(const QString &v) { m_s.setValue("lastInputDir", v); }
+
+bool Settings::sidebarVisible() const { return m_s.value("sidebarVisible", true).toBool(); }
+void Settings::setSidebarVisible(bool v) { m_s.setValue("sidebarVisible", v); }
+
+int Settings::sidebarWidth() const { return m_s.value("sidebarWidth", 400).toInt(); }
+void Settings::setSidebarWidth(int v) { m_s.setValue("sidebarWidth", v); }

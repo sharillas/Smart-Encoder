@@ -32,7 +32,7 @@ const QVector<CodecInfo> &all()
         {"hap_alpha",   "HAP Alpha",      ".mov", "hap_alpha",   true,  true,  false, "HAP com canal alpha"},
         {"hap_q",       "HAP Q",          ".mov", "hap_q",       false, true,  false, "HAP Q (maior qualidade)"},
         {"dxv",         "DXV (Resolume)", ".mov", "dxv",         false, true,  false, "Resolume DXV3 (DXT1) - media server, sem alpha"},
-        {"dxv_alpha",   "DXV Alpha (via Resolume Alley)", ".mov", "dxv", true, false, false, "DXV com alpha: abre no Resolume Alley (FFmpeg nao encoda DXV alpha)"},
+        {"dxv_alpha",   "DXV Alpha (via Resolume Alley)", ".mov", "dxv", true, false, false, "DXV com alpha: abre no Resolume Alley (FFmpeg não encoda DXV alpha)"},
         {"prores_hq",   "ProRes 422 HQ",  ".mov", "prores_hq",   false, true,  true,  ""},
         {"prores_4444", "ProRes 4444",    ".mov", "prores_4444", true,  true,  true,  "Com canal alpha"},
         {"h264",        "H.264",          ".mp4", "h264",        false, true,  true,  ""},
@@ -40,8 +40,8 @@ const QVector<CodecInfo> &all()
         {"av1",         "AV1",            ".mp4", "av1",         false, true,  true,  ""},
         {"av2",         "AV2",            ".mp4", "av2",         false, false, true,  "Sem encoder no FFmpeg (experimental)"},
         {"notchlc",     "NotchLC",        ".mov", "notch",       false, false, false, "Nativo (VfW) - mantem o alpha da fonte; qualidade nativa constante"},
-        {"tiff_seq",    "Sequencia TIFF", "",     "tiff",        true,  true,  false, "Exporta cada frame como .tiff numerado (pasta)"},
-        {"svg",         "SVG (vetorizar)", ".svg", "svg",        true,  false, true,  "PNG/JPEG -> SVG a cores (vtracer). So para imagens."},
+        {"tiff_seq",    "Sequência TIFF", "",     "tiff",        true,  true,  false, "Exporta cada frame como .tiff numerado (pasta)"},
+        {"svg",         "SVG (vetorizar)", ".svg", "svg",        true,  false, true,  "PNG/JPEG -> SVG a cores (vtracer). Só para imagens."},
     };
     return v;
 }

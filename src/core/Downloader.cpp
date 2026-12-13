@@ -17,7 +17,7 @@ void Downloader::start(const QStringList &urls, const QString &outDir, const QSt
 
     const QString yt = Tools::ytdlp();
     if (yt.isEmpty()) {
-        emit log(QStringLiteral("! yt-dlp nao encontrado (deveria estar junto ao Smart Encoder)."));
+        emit log(QStringLiteral("! yt-dlp não encontrado (deveria estar junto ao Smart Encoder)."));
         emit finished(false, {});
         return;
     }
@@ -117,7 +117,7 @@ void Downloader::onFinished(int code, QProcess::ExitStatus status)
     if (m_cancel)
         emit log(QStringLiteral("! Download cancelado."));
     else if (!ok)
-        emit log(QStringLiteral("! yt-dlp terminou com erro (codigo %1).").arg(code));
+        emit log(QStringLiteral("! yt-dlp terminou com erro (código %1).").arg(code));
     emit progress(ok ? 100 : 0);
     emit finished(ok, m_outputs);
 }

@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
@@ -30,7 +31,9 @@
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QKeySequence>
 #include <QScrollArea>
+#include <QShortcut>
 #include <QShowEvent>
 #include <QSplitter>
 #include <QStatusBar>
@@ -64,6 +67,20 @@ void setProp(QWidget *w, const char *name, const char *value)
 {
     w->setProperty(name, value);
 }
+
+// Cores usadas em texto rico (links/estado) — iguais as do theme.qss.
+const char *const kAccent = "#38b6f5";   // ciano-azul do logotipo
+const char *const kMuted = "#8fa2b8";
+const char *const kOk = "#34d399";
+const char *const kWarn = "#fbbf24";
+
+QFrame *footerSep()
+{
+    auto *s = new QFrame;
+    s->setObjectName(QStringLiteral("footerSep"));
+    s->setFixedSize(1, 14);
+    return s;
+}
 }
 
 MainWindow::MainWindow(QWidget *parent)
@@ -88,24 +105,36 @@ MainWindow::MainWindow(QWidget *parent)
 
     auto *tabs = new QTabWidget;
     tabs->setObjectName(QStringLiteral("tabs"));
+    tabs->setDocumentMode(true);
     tabs->addTab(buildConvertTab(), QStringLiteral("CONVERTER"));
     tabs->addTab(buildDownloadTab(), QStringLiteral("DOWNLOAD"));
-    root->addWidget(tabs, 1);
+
+    // Corpo: separadores a esquerda + barra lateral de definicoes a direita
+    // (a altura toda, redimensionavel e recolhivel — estilo Media Encoder).
+    m_mainSplit = new QSplitter(Qt::Horizontal);
+    m_mainSplit->setObjectName(QStringLiteral("mainSplit"));
+    m_mainSplit->setChildrenCollapsible(false);
+    m_mainSplit->setHandleWidth(1);
+    m_mainSplit->addWidget(tabs);
+    m_mainSplit->addWidget(buildSidebar());
+    m_mainSplit->setStretchFactor(0, 1);
+    m_mainSplit->setStretchFactor(1, 0);
+    const int sw = qBound(360, Settings::instance().sidebarWidth(), 560);
+    m_mainSplit->setSizes({width() - sw, sw});
+    connect(m_mainSplit, &QSplitter::splitterMoved, this, [this] {
+        if (m_sidebar && m_sidebar->isVisible())
+            Settings::instance().setSidebarWidth(m_sidebar->width());
+    });
+    root->addWidget(m_mainSplit, 1);
 
     setCentralWidget(central);
-    statusBar()->showMessage(QStringLiteral("Pronto."));
+    buildFooter();
+    setSidebarVisible(Settings::instance().sidebarVisible());
 
-    // Footer: monitor de CPU / RAM / GPU.
-    m_sysLabel = new QLabel(QStringLiteral("CPU —  ·  RAM —  ·  GPU —"));
-    m_sysLabel->setObjectName(QStringLiteral("sysLabel"));
-    statusBar()->addPermanentWidget(m_sysLabel);
-    m_sysMon = new SysMonitor(this);
-    connect(m_sysMon, &SysMonitor::sample, this, [this](int cpu, int ram, int gpu) {
-        m_sysLabel->setText(QStringLiteral("CPU %1%  ·  RAM %2%  ·  GPU %3")
-                                .arg(cpu).arg(ram)
-                                .arg(gpu < 0 ? QStringLiteral("—") : QStringLiteral("%1%").arg(gpu)));
-    });
-    m_sysMon->start(1500);
+    // Ctrl+. abre/fecha a barra lateral.
+    auto *sc = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_Period), this);
+    connect(sc, &QShortcut::activated, this,
+            [this] { setSidebarVisible(!(m_sidebar && m_sidebar->isVisible())); });
 
     loadSettings();
     refreshFfmpegStatus();
@@ -148,12 +177,12 @@ MainWindow::MainWindow(QWidget *parent)
                             added += m_queue->addPath(f);
                     }
                     m_dlLog->appendPlainText(
-                        QStringLiteral("== Download concluido: %1 ficheiro(s); %2 adicionado(s) a fila ==")
+                        QStringLiteral("== Download concluido: %1 ficheiro(s); %2 adicionado(s) à fila ==")
                             .arg(files.size()).arg(added));
                     if (added > 0) {
                         refreshCount();
                         statusBar()->showMessage(
-                            QStringLiteral("%1 ficheiro(s) adicionados a fila de conversao.").arg(added));
+                            QStringLiteral("%1 ficheiro(s) adicionados à fila de conversão.").arg(added));
                     }
                 } else {
                     m_dlLog->appendPlainText(QStringLiteral("== Download terminado com erros =="));
@@ -169,22 +198,8 @@ void MainWindow::showEvent(QShowEvent *e)
         once = true;
         enableDarkTitleBar(winId());
 
-        // Verificacao de nova versao (se houver internet; falha em silencio).
-        m_updater = new UpdateChecker(this);
-        connect(m_updater, &UpdateChecker::updateAvailable, this,
-                [this](const QString &ver, const QString &url) {
-                    if (!m_updateLabel)
-                        return;
-                    m_updateLabel->setText(
-                        QStringLiteral("<a href=\"%1\" style=\"color:#2dd4bf;text-decoration:none;\">"
-                                       "⬆ Nova versao v%2 — descarregar</a>")
-                            .arg(url, ver));
-                    m_updateLabel->setVisible(true);
-                    statusBar()->showMessage(
-                        QStringLiteral("Nova versao v%1 disponivel no GitHub.").arg(ver));
-                });
-        QTimer::singleShot(1500, this,
-                           [this] { m_updater->check(QApplication::applicationVersion()); });
+        // Verificacao da ultima versao no GitHub (estado visivel no rodape).
+        QTimer::singleShot(1500, this, [this] { runUpdateCheck(); });
     }
 }
 
@@ -203,7 +218,7 @@ QWidget *MainWindow::buildHeader()
         lay->addWidget(logoLbl);
     } else {
         auto *wordmark = new QLabel(
-            QStringLiteral("SMART<span style='color:#2dd4bf'>ENCODER</span>"));
+            QStringLiteral("SMART<span style='color:%1'>ENCODER</span>").arg(QLatin1String(kAccent)));
         wordmark->setObjectName(QStringLiteral("wordmark"));
         wordmark->setTextFormat(Qt::RichText);
         lay->addWidget(wordmark);
@@ -223,6 +238,15 @@ QWidget *MainWindow::buildHeader()
     m_updateLabel->setVisible(false);
     lay->addWidget(m_updateLabel);
 
+    // Abre/fecha a barra lateral de definicoes (Ctrl+.).
+    m_sidebarBtn = new QPushButton(QStringLiteral("DEFINIÇÕES"));
+    m_sidebarBtn->setObjectName(QStringLiteral("sidebarBtn"));
+    m_sidebarBtn->setCheckable(true);
+    m_sidebarBtn->setCursor(Qt::PointingHandCursor);
+    m_sidebarBtn->setToolTip(QStringLiteral("Mostrar / esconder as definições de saída (Ctrl+.)"));
+    connect(m_sidebarBtn, &QPushButton::toggled, this, [this](bool on) { setSidebarVisible(on); });
+    lay->addWidget(m_sidebarBtn);
+
     return header;
 }
 
@@ -233,13 +257,8 @@ QWidget *MainWindow::buildConvertTab()
     bodyLay->setContentsMargins(16, 16, 16, 12);
     bodyLay->setSpacing(12);
 
-    auto *split = new QSplitter(Qt::Horizontal);
-    split->addWidget(buildQueuePanel());
-    split->addWidget(buildSettingsPanel());
-    split->setStretchFactor(0, 1);
-    split->setStretchFactor(1, 0);
-    split->setSizes({760, 380});
-    bodyLay->addWidget(split, 1);
+    // As definicoes vivem na barra lateral direita; aqui fica a fila a largura toda.
+    bodyLay->addWidget(buildQueuePanel(), 1);
 
     bodyLay->addWidget(buildActionsBar());
     bodyLay->addWidget(buildLogPanel());
@@ -262,9 +281,9 @@ QWidget *MainWindow::buildDownloadTab()
     auto *row = new QHBoxLayout;
     row->addWidget(new QLabel(QStringLiteral("Formato")));
     m_dlFormatCombo = new QComboBox;
-    m_dlFormatCombo->addItem(QStringLiteral("Video + audio (.mp4)"), "both");
-    m_dlFormatCombo->addItem(QStringLiteral("So audio (.wav)"), "audio");
-    m_dlFormatCombo->addItem(QStringLiteral("So video"), "video");
+    m_dlFormatCombo->addItem(QStringLiteral("Vídeo + áudio (.mp4)"), "both");
+    m_dlFormatCombo->addItem(QStringLiteral("Só áudio (.wav)"), "audio");
+    m_dlFormatCombo->addItem(QStringLiteral("Só vídeo"), "video");
     row->addWidget(m_dlFormatCombo, 1);
     row->addWidget(new QLabel(QStringLiteral("Resolucao")));
     m_dlResCombo = new QComboBox;
@@ -303,7 +322,7 @@ QWidget *MainWindow::buildDownloadTab()
     lay->addLayout(actRow);
 
     auto *hint = new QLabel(QStringLiteral(
-        "Os ficheiros descarregados sao adicionados automaticamente a fila de conversao. "
+        "Os ficheiros descarregados são adicionados automaticamente à fila de conversão. "
         "Usa apenas para conteudo a que tens direito, respeitando os termos de cada plataforma."));
     hint->setProperty("role", "dim");
     hint->setWordWrap(true);
@@ -317,7 +336,7 @@ QWidget *MainWindow::buildDownloadTab()
 
     if (Tools::ytdlp().isEmpty()) {
         m_dlBtn->setEnabled(false);
-        m_dlLog->appendPlainText(QStringLiteral("! yt-dlp nao encontrado junto ao Smart Encoder."));
+        m_dlLog->appendPlainText(QStringLiteral("! yt-dlp não encontrado junto ao Smart Encoder."));
     }
 
     connect(dlOutBtn, &QPushButton::clicked, this, &MainWindow::chooseDownloadDir);
@@ -376,7 +395,7 @@ void MainWindow::startDownload()
         return;
     }
     if (Tools::ytdlp().isEmpty()) {
-        m_dlLog->appendPlainText(QStringLiteral("! yt-dlp nao encontrado."));
+        m_dlLog->appendPlainText(QStringLiteral("! yt-dlp não encontrado."));
         return;
     }
     QString out = m_dlOutEdit->text().trimmed();
@@ -404,7 +423,7 @@ QWidget *MainWindow::buildQueuePanel()
 
     auto *bar = new QHBoxLayout;
     bar->setSpacing(8);
-    m_addBtn = new QPushButton(QStringLiteral("+  VIDEOS"));
+    m_addBtn = new QPushButton(QStringLiteral("+  VÍDEOS"));
     setProp(m_addBtn, "primary", "true");
     m_folderBtn = new QPushButton(QStringLiteral("PASTA"));
     m_clearBtn = new QPushButton(QStringLiteral("LIMPAR"));
@@ -436,7 +455,7 @@ QWidget *MainWindow::buildQueuePanel()
     m_table->setColumnWidth(Queue::ColProgress, 190);
     lay->addWidget(m_table, 1);
 
-    auto *hint = new QLabel(QStringLiteral("Arrasta videos ou pastas para aqui"));
+    auto *hint = new QLabel(QStringLiteral("Arrasta vídeos ou pastas para aqui"));
     hint->setProperty("role", "dim");
     lay->addWidget(hint);
 
@@ -448,8 +467,8 @@ QWidget *MainWindow::buildQueuePanel()
             QStringLiteral("*.tif *.tiff *.png *.jpg *.jpeg *.bmp *.tga *.dpx *.exr");
         const QString dir = Settings::instance().lastInputDir();
         const QStringList files = QFileDialog::getOpenFileNames(
-            this, QStringLiteral("Adicionar videos ou sequencias de imagens"), dir,
-            QStringLiteral("Media (%1 %2);;Videos (%1);;Sequencias de imagens (%2);;Todos (*.*)")
+            this, QStringLiteral("Adicionar vídeos ou sequências de imagens"), dir,
+            QStringLiteral("Media (%1 %2);;Vídeos (%1);;Sequências de imagens (%2);;Todos (*.*)")
                 .arg(exts.trimmed(), imgs));
         if (!files.isEmpty()) {
             Settings::instance().setLastInputDir(QFileInfo(files.first()).absolutePath());
@@ -480,16 +499,18 @@ QWidget *MainWindow::buildQueuePanel()
 QWidget *MainWindow::buildSettingsPanel()
 {
     auto *panel = new QFrame;
-    panel->setObjectName(QStringLiteral("panel"));
-    panel->setMinimumWidth(360);
+    panel->setObjectName(QStringLiteral("sidebarPanel"));
     auto *lay = new QVBoxLayout(panel);
-    lay->setContentsMargins(16, 16, 16, 16);
+    lay->setContentsMargins(16, 12, 16, 16);
     lay->setSpacing(10);
 
     // --- PRESETS (chips rapidos) ---
     lay->addWidget(sectionLabel(QStringLiteral("PRESETS")));
-    auto *presetRow = new QHBoxLayout;
-    presetRow->setSpacing(6);
+    // Grelha 3 colunas: os chips nunca forcam a barra lateral a alargar.
+    auto *presetRow = new QGridLayout;
+    presetRow->setHorizontalSpacing(6);
+    presetRow->setVerticalSpacing(6);
+    int chipIdx = 0;
     struct Preset { const char *label; const char *codec; const char *qual; };
     const QVector<Preset> presets = {
         {"NotchLC", "notchlc", "high"},
@@ -505,24 +526,25 @@ QWidget *MainWindow::buildSettingsPanel()
         const QString cod = QString::fromLatin1(pr.codec);
         const QString qal = QString::fromLatin1(pr.qual);
         connect(chip, &QPushButton::clicked, this, [this, cod, qal] { applyPreset(cod, qal); });
-        presetRow->addWidget(chip);
+        chip->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        presetRow->addWidget(chip, chipIdx / 3, chipIdx % 3);
+        ++chipIdx;
     }
-    presetRow->addStretch(1);
     lay->addLayout(presetRow);
 
     // --- SAIDA ---
     lay->addSpacing(2);
-    lay->addWidget(sectionLabel(QStringLiteral("SAIDA")));
+    lay->addWidget(sectionLabel(QStringLiteral("PASTA DE SAÍDA")));
     auto *outRow = new QHBoxLayout;
     m_outEdit = new QLineEdit;
-    m_outEdit->setPlaceholderText(QStringLiteral("Pasta de saida (criada automaticamente)"));
+    m_outEdit->setPlaceholderText(QStringLiteral("Pasta de saída (criada automaticamente)"));
     auto *outBtn = new QPushButton(QStringLiteral("ESCOLHER"));
     outRow->addWidget(m_outEdit, 1);
     outRow->addWidget(outBtn);
     lay->addLayout(outRow);
 
     // --- Seccao VIDEO (recolhivel) ---
-    auto *vidSec = new CollapsibleSection(QStringLiteral("VIDEO"), true);
+    auto *vidSec = new CollapsibleSection(QStringLiteral("VÍDEO"), true);
     {
         auto *g = new QGridLayout;
         g->setHorizontalSpacing(10);
@@ -542,11 +564,11 @@ QWidget *MainWindow::buildSettingsPanel()
         m_qualCombo->addItem(QStringLiteral("Medium"), "medium");
         m_qualCombo->addItem(QStringLiteral("High"), "high");
         m_qualCombo->setToolTip(QStringLiteral(
-            "HAP, DXV, NotchLC e Sequencia TIFF usam a sua qualidade nativa constante, "
+            "HAP, DXV, NotchLC e Sequência TIFF usam a sua qualidade nativa constante, "
             "por isso o seletor fica desativado nesses codecs. Em H.264/H.265/AV1/ProRes "
-            "e ajustavel."));
+            "e ajustável."));
         g->addWidget(m_qualCombo, 1, 1);
-        g->addWidget(new QLabel(QStringLiteral("FPS de saida")), 2, 0);
+        g->addWidget(new QLabel(QStringLiteral("FPS de saída")), 2, 0);
         m_fpsCombo = new QComboBox;
         m_fpsCombo->addItem(QStringLiteral("Original"), "original");
         for (const QString &f : {QStringLiteral("24"), QStringLiteral("25"), QStringLiteral("30"),
@@ -559,7 +581,7 @@ QWidget *MainWindow::buildSettingsPanel()
                                  QStringLiteral("50"), QStringLiteral("60")})
             m_importFpsCombo->addItem(f + QStringLiteral(" fps"), f);
         m_importFpsCombo->setToolTip(QStringLiteral(
-            "Frame rate de entrada para sequencias de imagens (TIFF/PNG numerados)."));
+            "Frame rate de entrada para sequências de imagens (TIFF/PNG numerados)."));
         g->addWidget(m_importFpsCombo, 3, 1);
         g->setColumnStretch(1, 1);
         auto *vw = new QVBoxLayout;
@@ -574,14 +596,14 @@ QWidget *MainWindow::buildSettingsPanel()
     lay->addWidget(vidSec);
 
     // --- Seccao AUDIO (recolhivel) ---
-    auto *audSec = new CollapsibleSection(QStringLiteral("AUDIO"), true);
+    auto *audSec = new CollapsibleSection(QStringLiteral("ÁUDIO"), true);
     {
         auto *g = new QGridLayout;
         g->setHorizontalSpacing(10);
         g->setVerticalSpacing(8);
         g->addWidget(new QLabel(QStringLiteral("Modo")), 0, 0);
         m_audioModeCombo = new QComboBox;
-        m_audioModeCombo->addItem(QStringLiteral("Embebido no video"), "embed");
+        m_audioModeCombo->addItem(QStringLiteral("Embebido no vídeo"), "embed");
         m_audioModeCombo->addItem(QStringLiteral("Separado (.wav)"), "separate");
         g->addWidget(m_audioModeCombo, 0, 1);
         g->addWidget(new QLabel(QStringLiteral("Sample Rate")), 1, 0);
@@ -632,7 +654,7 @@ QWidget *MainWindow::buildSettingsPanel()
         cw->addWidget(m_debandCheck);
         auto *cHint = new QLabel(QStringLiteral(
             "10-bit so em H.265 / AV1 / ProRes / TIFF. \"Reduzir banding\" suaviza "
-            "degrades cortados (ex.: videos sacados do LinkedIn)."));
+            "degrades cortados (ex.: vídeos sacados do LinkedIn)."));
         cHint->setProperty("role", "dim");
         cHint->setWordWrap(true);
         cw->addWidget(cHint);
@@ -655,7 +677,7 @@ QWidget *MainWindow::buildSettingsPanel()
     lay->addWidget(infoSec);
 
     // --- Seccao DEPENDENCIAS (recolhivel, fechada por defeito) ---
-    auto *depSec = new CollapsibleSection(QStringLiteral("DEPENDENCIAS"), false);
+    auto *depSec = new CollapsibleSection(QStringLiteral("DEPENDÊNCIAS"), false);
     {
         auto *dw = new QVBoxLayout;
         dw->setSpacing(6);
@@ -665,8 +687,8 @@ QWidget *MainWindow::buildSettingsPanel()
         m_notchStatus->setWordWrap(true);
         dw->addWidget(m_notchStatus);
         auto *hint = new QLabel(QStringLiteral(
-            "Regra de ouro: HAP, DXV e NotchLC geram sempre video + .wav separados. "
-            "Nos outros codecs o audio vai embebido por defeito (ou separado). "
+            "Regra de ouro: HAP, DXV e NotchLC geram sempre vídeo + .wav separados. "
+            "Nos outros codecs o áudio vai embebido por defeito (ou separado). "
             "NotchLC usa o codec nativo da Notch (VfW); sem ele, fallback ProRes 422 HQ."));
         hint->setProperty("role", "dim");
         hint->setWordWrap(true);
@@ -720,14 +742,167 @@ QWidget *MainWindow::buildSettingsPanel()
     connect(m_outEdit, &QLineEdit::editingFinished, this,
             [this] { Settings::instance().setOutputDir(m_outEdit->text()); });
 
+    // As caixas de selecao nao alargam ao item mais comprido (ex. "DXV Alpha (via
+    // Resolume Alley)"): ocupam a largura da barra lateral e o texto e abreviado.
+    for (QComboBox *cb : panel->findChildren<QComboBox *>()) {
+        cb->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        cb->setMinimumContentsLength(8);
+        cb->setSizePolicy(QSizePolicy::Expanding, cb->sizePolicy().verticalPolicy());
+        if (cb->view())
+            cb->view()->setMinimumWidth(260);   // a lista aberta continua legivel
+    }
+
     auto *scroll = new QScrollArea;
     scroll->setObjectName(QStringLiteral("settingsScroll"));
     scroll->setWidget(panel);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setMinimumWidth(380);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     return scroll;
+}
+
+QWidget *MainWindow::buildSidebar()
+{
+    auto *side = new QFrame;
+    side->setObjectName(QStringLiteral("sidebar"));
+    side->setMinimumWidth(360);
+    side->setMaximumWidth(560);
+    auto *lay = new QVBoxLayout(side);
+    lay->setContentsMargins(0, 0, 0, 0);
+    lay->setSpacing(0);
+
+    auto *head = new QFrame;
+    head->setObjectName(QStringLiteral("sidebarHead"));
+    auto *hl = new QHBoxLayout(head);
+    hl->setContentsMargins(16, 10, 8, 10);
+    hl->setSpacing(6);
+    auto *title = new QLabel(QStringLiteral("DEFINIÇÕES DE SAÍDA"));
+    title->setObjectName(QStringLiteral("sidebarTitle"));
+    auto *closeBtn = new QPushButton(QStringLiteral("✕"));
+    closeBtn->setObjectName(QStringLiteral("sidebarClose"));
+    closeBtn->setCursor(Qt::PointingHandCursor);
+    closeBtn->setToolTip(QStringLiteral("Esconder a barra lateral (Ctrl+.)"));
+    connect(closeBtn, &QPushButton::clicked, this, [this] { setSidebarVisible(false); });
+    hl->addWidget(title);
+    hl->addStretch(1);
+    hl->addWidget(closeBtn);
+
+    lay->addWidget(head);
+    lay->addWidget(buildSettingsPanel(), 1);
+
+    m_sidebar = side;
+    return side;
+}
+
+void MainWindow::setSidebarVisible(bool on)
+{
+    if (m_sidebar)
+        m_sidebar->setVisible(on);
+    if (m_sidebarBtn) {
+        m_sidebarBtn->blockSignals(true);
+        m_sidebarBtn->setChecked(on);
+        m_sidebarBtn->setText(on ? QStringLiteral("DEFINIÇÕES  ›")
+                                 : QStringLiteral("‹  DEFINIÇÕES"));
+        m_sidebarBtn->blockSignals(false);
+    }
+    Settings::instance().setSidebarVisible(on);
+}
+
+void MainWindow::buildFooter()
+{
+    QStatusBar *sb = statusBar();
+    sb->setSizeGripEnabled(false);
+    sb->showMessage(QStringLiteral("Pronto."));
+
+    // Versao + estado da atualizacao (clicavel: verificar / descarregar).
+    m_versionLabel = new QLabel;
+    m_versionLabel->setObjectName(QStringLiteral("versionLabel"));
+    m_versionLabel->setTextFormat(Qt::RichText);
+    m_versionLabel->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
+    m_versionLabel->setOpenExternalLinks(false);
+    connect(m_versionLabel, &QLabel::linkActivated, this, [this](const QString &href) {
+        if (href == QLatin1String("check"))
+            runUpdateCheck();
+        else
+            QDesktopServices::openUrl(QUrl(href));
+    });
+    setVersionState(QStringLiteral("<span style='color:%1'>a verificar atualizações…</span>")
+                        .arg(QLatin1String(kMuted)));
+
+    auto *copy = new QLabel(QStringLiteral("Copyright – All rights reserved © 2026 – N.G.T."));
+    copy->setObjectName(QStringLiteral("copyLabel"));
+
+    // Monitor de CPU / RAM / GPU.
+    m_sysLabel = new QLabel(QStringLiteral("CPU —  ·  RAM —  ·  GPU —"));
+    m_sysLabel->setObjectName(QStringLiteral("sysLabel"));
+
+    sb->addPermanentWidget(m_versionLabel);
+    sb->addPermanentWidget(footerSep());
+    sb->addPermanentWidget(copy);
+    sb->addPermanentWidget(footerSep());
+    sb->addPermanentWidget(m_sysLabel);
+
+    m_sysMon = new SysMonitor(this);
+    connect(m_sysMon, &SysMonitor::sample, this, [this](int cpu, int ram, int gpu) {
+        m_sysLabel->setText(QStringLiteral("CPU %1%  ·  RAM %2%  ·  GPU %3")
+                                .arg(cpu).arg(ram)
+                                .arg(gpu < 0 ? QStringLiteral("—") : QStringLiteral("%1%").arg(gpu)));
+    });
+    m_sysMon->start(1500);
+}
+
+void MainWindow::setVersionState(const QString &html)
+{
+    if (!m_versionLabel)
+        return;
+    m_versionLabel->setText(QStringLiteral("SMART ENCODER v%1&nbsp;&nbsp;·&nbsp;&nbsp;%2")
+                                .arg(QApplication::applicationVersion(), html));
+}
+
+void MainWindow::runUpdateCheck()
+{
+    if (m_updateChecking)
+        return;
+    if (!m_updater) {
+        m_updater = new UpdateChecker(this);
+        connect(m_updater, &UpdateChecker::updateAvailable, this,
+                [this](const QString &ver, const QString &url) {
+                    m_updateChecking = false;
+                    setVersionState(
+                        QStringLiteral("<a href=\"%1\" style=\"color:%2;text-decoration:none;\">"
+                                       "<b>⬆ nova versão v%3 — descarregar</b></a>")
+                            .arg(url, QLatin1String(kAccent), ver));
+                    if (m_updateLabel) {
+                        m_updateLabel->setText(
+                            QStringLiteral("<a href=\"%1\" style=\"color:%2;text-decoration:none;\">"
+                                           "⬆ Nova versão v%3 — descarregar</a>")
+                                .arg(url, QLatin1String(kAccent), ver));
+                        m_updateLabel->setVisible(true);
+                    }
+                    statusBar()->showMessage(
+                        QStringLiteral("Nova versão v%1 disponível no GitHub.").arg(ver), 8000);
+                });
+        connect(m_updater, &UpdateChecker::upToDate, this, [this](const QString &) {
+            m_updateChecking = false;
+            if (m_updateLabel)
+                m_updateLabel->setVisible(false);
+            setVersionState(QStringLiteral("<span style='color:%1'>✓ atualizado</span>"
+                                           "&nbsp;&nbsp;<a href='check' style='color:%2;"
+                                           "text-decoration:none;'>verificar</a>")
+                                .arg(QLatin1String(kOk), QLatin1String(kMuted)));
+        });
+        connect(m_updater, &UpdateChecker::checkFailed, this, [this] {
+            m_updateChecking = false;
+            setVersionState(QStringLiteral("<span style='color:%1'>sem ligação ao GitHub</span>"
+                                           "&nbsp;&nbsp;<a href='check' style='color:%2;"
+                                           "text-decoration:none;'>tentar de novo</a>")
+                                .arg(QLatin1String(kWarn), QLatin1String(kMuted)));
+        });
+    }
+    m_updateChecking = true;
+    setVersionState(QStringLiteral("<span style='color:%1'>a verificar atualizações…</span>")
+                        .arg(QLatin1String(kMuted)));
+    m_updater->check(QApplication::applicationVersion());
 }
 
 void MainWindow::onCodecChanged()
@@ -777,7 +952,7 @@ void MainWindow::updateEstimate()
     m_queue->estimate(m_codecCombo->currentData().toString(),
                       m_qualCombo->currentData().toString(), a, v);
     m_estLabel->setText(
-        QStringLiteral("Estimativa: audio ~%1 MB  ·  video ~%2 MB  (total ~%3 MB)")
+        QStringLiteral("Estimativa: áudio ~%1 MB  ·  vídeo ~%2 MB  (total ~%3 MB)")
             .arg(a, 0, 'f', a < 100 ? 1 : 0)
             .arg(v, 0, 'f', v < 100 ? 1 : 0)
             .arg(a + v, 0, 'f', 0));
@@ -856,7 +1031,7 @@ void MainWindow::refreshFfmpegStatus()
         m_ffmpegStatus->setText(QStringLiteral("✔  FFmpeg detetado"));
         m_ffmpegStatus->setProperty("role", "ok");
     } else {
-        m_ffmpegStatus->setText(QStringLiteral("✖  FFmpeg nao encontrado"));
+        m_ffmpegStatus->setText(QStringLiteral("✖  FFmpeg não encontrado"));
         m_ffmpegStatus->setProperty("role", "danger");
     }
     m_ffmpegStatus->style()->unpolish(m_ffmpegStatus);
@@ -914,7 +1089,7 @@ QString MainWindow::fileInfoText(const QString &path)
         return QString();
     const QString ffprobe = Tools::resolve("ffprobe", Settings::instance().ffprobePath());
     if (ffprobe.isEmpty())
-        return QStringLiteral("ffprobe nao encontrado.");
+        return QStringLiteral("ffprobe não encontrado.");
     QProcess p;
 #ifdef Q_OS_WIN
     p.setCreateProcessArgumentsModifier(
@@ -923,7 +1098,7 @@ QString MainWindow::fileInfoText(const QString &path)
     p.start(ffprobe, {"-v", "quiet", "-print_format", "json",
                       "-show_format", "-show_streams", path});
     if (!p.waitForStarted(3000) || !p.waitForFinished(15000))
-        return QStringLiteral("Nao foi possivel ler os metadados.");
+        return QStringLiteral("Não foi possível ler os metadados.");
     const QJsonDocument doc = QJsonDocument::fromJson(p.readAllStandardOutput());
     if (!doc.isObject())
         return QStringLiteral("Metadados indisponiveis.");
@@ -958,7 +1133,7 @@ QString MainWindow::fileInfoText(const QString &path)
         const qint64 sz = fmt.value("size").toString().toLongLong();
         if (sz > 0) t += "Tamanho:   " + human(sz) + "\n";
         const double dur = fmt.value("duration").toString().toDouble();
-        if (dur > 0) t += QStringLiteral("Duracao:   %1 s\n").arg(dur, 0, 'f', 3);
+        if (dur > 0) t += QStringLiteral("Duração:   %1 s\n").arg(dur, 0, 'f', 3);
         const qint64 br = fmt.value("bit_rate").toString().toLongLong();
         if (br > 0) t += QStringLiteral("Bitrate:   %1 kb/s\n").arg(br / 1000);
         tagsOf(fmt, t);
@@ -970,11 +1145,11 @@ QString MainWindow::fileInfoText(const QString &path)
         const QJsonObject s = sv.toObject();
         const QString ct = s.value("codec_type").toString();
         if (ct == "video") {
-            t += QStringLiteral("\n=== VIDEO #%1 ===\n").arg(vi++);
+            t += QStringLiteral("\n=== VÍDEO #%1 ===\n").arg(vi++);
             t += "Codec:     " + s.value("codec_long_name").toString()
                  + " (" + s.value("codec_name").toString() + ")\n";
             if (s.contains("profile")) t += "Profile:   " + s.value("profile").toVariant().toString() + "\n";
-            t += QStringLiteral("Resolucao: %1 x %2\n").arg(s.value("width").toInt()).arg(s.value("height").toInt());
+            t += QStringLiteral("Resolução: %1 x %2\n").arg(s.value("width").toInt()).arg(s.value("height").toInt());
             if (s.contains("display_aspect_ratio")) t += "Aspeto:    " + s.value("display_aspect_ratio").toString() + "\n";
             t += "Pixel fmt: " + s.value("pix_fmt").toString() + "\n";
             if (s.contains("color_space"))
@@ -987,7 +1162,7 @@ QString MainWindow::fileInfoText(const QString &path)
             if (s.contains("nb_frames")) t += "Frames:    " + s.value("nb_frames").toVariant().toString() + "\n";
             tagsOf(s, t);
         } else if (ct == "audio") {
-            t += QStringLiteral("\n=== AUDIO #%1 ===\n").arg(ai++);
+            t += QStringLiteral("\n=== ÁUDIO #%1 ===\n").arg(ai++);
             t += "Codec:     " + s.value("codec_long_name").toString()
                  + " (" + s.value("codec_name").toString() + ")\n";
             t += "Sample:    " + s.value("sample_rate").toString() + " Hz\n";
@@ -1036,7 +1211,7 @@ void MainWindow::applyPreset(const QString &codec, const QString &qual)
 void MainWindow::chooseOutput()
 {
     const QString dir = QFileDialog::getExistingDirectory(
-        this, QStringLiteral("Pasta de saida"), m_outEdit->text());
+        this, QStringLiteral("Pasta de saída"), m_outEdit->text());
     if (!dir.isEmpty()) {
         m_outEdit->setText(dir);
         Settings::instance().setOutputDir(dir);
@@ -1055,7 +1230,7 @@ void MainWindow::startConvert()
         return;
     }
     if (Tools::resolve("ffmpeg", Settings::instance().ffmpegPath()).isEmpty()) {
-        m_log->appendPlainText(QStringLiteral("! FFmpeg nao encontrado. Instala-o ou coloca-o em deps\\."));
+        m_log->appendPlainText(QStringLiteral("! FFmpeg não encontrado. Instala-o ou coloca-o em deps\\."));
         return;
     }
     QString out = m_outEdit->text().trimmed();
@@ -1095,8 +1270,8 @@ void MainWindow::handoffToAlley()
     QString alley = Tools::alley(Settings::instance().alleyPath());
     if (alley.isEmpty()) {
         const auto btn = QMessageBox::question(
-            this, QStringLiteral("Resolume Alley nao encontrado"),
-            QStringLiteral("O Resolume Alley e preciso para DXV com alpha e nao foi "
+            this, QStringLiteral("Resolume Alley não encontrado"),
+            QStringLiteral("O Resolume Alley é preciso para DXV com alpha e não foi "
                            "encontrado.\n\nQueres indicar o Alley.exe manualmente?"),
             QMessageBox::Yes | QMessageBox::No);
         if (btn != QMessageBox::Yes)
@@ -1121,7 +1296,7 @@ void MainWindow::handoffToAlley()
         m_log->appendPlainText("  " + p);
     m_log->appendPlainText(QString());
     m_log->appendPlainText(QStringLiteral(
-        "No Alley: se os ficheiros nao aparecerem automaticamente, arrasta-os para a "
+        "No Alley: se os ficheiros não aparecerem automaticamente, arrasta-os para a "
         "janela. Depois escolhe uma opcao 'With Alpha' (DXV) e carrega em Convert."));
     statusBar()->showMessage(QStringLiteral("Aberto no Resolume Alley para DXV com alpha."));
 }

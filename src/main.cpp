@@ -29,12 +29,17 @@ int main(int argc, char *argv[])
     }
 
     // Argumentos: ficheiros/pastas a adicionar; --run inicia a conversao.
+    // --snapshot <ficheiro.png>: grava uma imagem da propria janela e sai
+    // (usado para rever o design; combinar com QT_QPA_PLATFORM=offscreen).
     QStringList files;
     bool run = false;
+    QString snapshot;
     const QStringList args = app.arguments();
     for (int i = 1; i < args.size(); ++i) {
         if (args.at(i) == QStringLiteral("--run"))
             run = true;
+        else if (args.at(i) == QStringLiteral("--snapshot") && i + 1 < args.size())
+            snapshot = args.at(++i);
         else
             files << args.at(i);
     }
@@ -46,6 +51,11 @@ int main(int argc, char *argv[])
         window.enqueue(files);
     if (run)
         QTimer::singleShot(600, &window, [&window] { window.requestStart(); });
+    if (!snapshot.isEmpty())
+        QTimer::singleShot(4500, &window, [&window, snapshot] {
+            window.grab().save(snapshot);
+            QApplication::quit();
+        });
 
     return app.exec();
 }

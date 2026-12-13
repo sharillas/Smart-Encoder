@@ -4,6 +4,12 @@ project(SmartEncoder VERSION 2.11.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# Codigo-fonte em UTF-8 (acentos, "—", "·", "©" nos textos da interface).
+# Sem isto o MSVC le os .cpp como cp1252 e esses caracteres saem corrompidos.
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
