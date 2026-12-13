@@ -2,7 +2,12 @@
 build/
 dist/
 installer_output/
-third_party/
+# Binarios de terceiros ficam fora; o header do mpv (fork sharillas/mpv) entra.
+third_party/*
+!third_party/mpv/
+third_party/mpv/*
+!third_party/mpv/include/
+third_party/mpv/include/**/*.dll
 
 # Dados de trabalho / temporários
 _demo/

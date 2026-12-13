@@ -307,6 +307,33 @@ QLabel#timecode {
     padding: 6px 12px;
 }
 
+/* ---------- Player ---------- */
+QFrame#videoBox {
+    background: #080b11;
+    border: 1px solid #1c2533;
+    border-radius: 10px;
+}
+QSlider#seekSlider::groove:horizontal, QSlider#volumeSlider::groove:horizontal {
+    height: 6px;
+    background: #141c28;
+    border: 1px solid #1c2533;
+    border-radius: 3px;
+}
+QSlider#seekSlider::sub-page:horizontal, QSlider#volumeSlider::sub-page:horizontal {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #45c0f6, stop:1 #3a86f2);
+    border-radius: 3px;
+}
+QSlider#seekSlider::handle:horizontal, QSlider#volumeSlider::handle:horizontal {
+    background: #e6edf5;
+    border: 2px solid #38b6f5;
+    width: 12px;
+    height: 12px;
+    margin: -5px 0;
+    border-radius: 7px;
+}
+QSlider#seekSlider::handle:horizontal:hover { background: #ffffff; }
+QSlider:disabled::sub-page:horizontal { background: #283345; }
+
 /* ---------- Consola de log ---------- */
 QPlainTextEdit#log {
     background: #080b11;

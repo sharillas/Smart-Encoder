@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(SmartEncoder VERSION 2.11.1 LANGUAGES CXX)
+project(SmartEncoder VERSION 2.20.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -38,6 +38,8 @@ set(SE_SOURCES
     src/core/FrameGrabber.cpp
     src/ui/Timeline.cpp
     src/ui/EditorTab.cpp
+    src/ui/PlayerTab.cpp
+    src/player/MpvApi.cpp
     resources/resources.qrc
 )
 
@@ -64,11 +66,13 @@ set(SE_HEADERS
     src/core/FrameGrabber.h
     src/ui/Timeline.h
     src/ui/EditorTab.h
+    src/ui/PlayerTab.h
+    src/player/MpvApi.h
 )
 
 qt_add_executable(SmartEncoder WIN32 ${SE_SOURCES} ${SE_HEADERS})
 
-target_include_directories(SmartEncoder PRIVATE src src/core)
+target_include_directories(SmartEncoder PRIVATE src src/core third_party/mpv/include)
 target_link_libraries(SmartEncoder PRIVATE Qt6::Widgets Qt6::Network)
 target_compile_definitions(SmartEncoder PRIVATE SE_VERSION="${PROJECT_VERSION}")
 

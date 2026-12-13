@@ -17,6 +17,7 @@ class SysMonitor;
 class UpdateChecker;
 class QTabWidget;
 class EditorTab;
+class PlayerTab;
 
 // Janela principal do Smart Encoder (layout tipo Adobe Media Encoder).
 class MainWindow : public QMainWindow
@@ -74,6 +75,7 @@ private:
     QTableView *m_table = nullptr;
     QTabWidget *m_tabs = nullptr;
     EditorTab *m_editor = nullptr;
+    PlayerTab *m_player = nullptr;
     UpdateChecker *m_updater = nullptr;
     QLabel *m_updateLabel = nullptr;        // aviso de nova versao (header)
     QLabel *m_versionLabel = nullptr;       // rodape: versao + estado da atualizacao

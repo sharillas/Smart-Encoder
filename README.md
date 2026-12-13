@@ -114,6 +114,32 @@ Saídas: HAP/NotchLC geram `<nome>_<codec>.mov` (vídeo sem áudio) + `<nome>.wa
 codecs, por defeito gera-se um único `<nome>_<codec>.<ext>` com áudio embebido (ou vídeo +
 `.wav` se escolheres o modo separado).
 
+## Editor (cortar antes de converter)
+
+O separador **Editor** permite cortar cada vídeo da fila **antes** de o converter, sem
+ferramentas externas:
+
+- **IN / OUT** (teclas `I` / `O`) - início e fim do vídeo final;
+- **Marca A / Marca B + Cortar A→B** (teclas `A`, `B`, `Delete`) - remove trechos do meio
+  (quantos quiseres; `Ctrl+Z` desfaz o último);
+- pré-visualização **exata ao frame**, timeline com miniaturas, navegação frame a frame
+  (`←` / `→`, `Shift` = 1 s).
+
+A edição fica guardada no item da fila (aparece `✂` com a duração final) e é aplicada na
+conversão a **todos os codecs** (incluindo NotchLC nativo e sequências) e ao **`.wav`**,
+que é cortado **exatamente na mesma amostra** - vídeo e áudio continuam sincronizados.
+Duplo clique num item da fila abre-o no Editor.
+
+## Player (testar HAP / NotchLC / DXV / ProRes)
+
+O separador **Player** reproduz os ficheiros da fila e os já convertidos (ou qualquer
+ficheiro que abras/arrastes) com o motor do **[mpv](https://github.com/sharillas/mpv)**
+(libmpv, descodificação por GPU quando disponível): reproduzir/pausa, frame a frame,
+loop, velocidade, volume e uma linha de informação com codec, resolução, fps, formato de
+pixel, descodificação (GPU/CPU) e **frames perdidos** - útil para validar um ficheiro antes
+de o levar para o media server. Requer `libmpv-2.dll` junto ao executável; sem ela o
+resto do Smart Encoder funciona normalmente.
+
 ## Download (YouTube, Vimeo, Instagram…)
 
 O separador **Download** usa o `yt-dlp` (embutido) com o FFmpeg incluído para descarregar de

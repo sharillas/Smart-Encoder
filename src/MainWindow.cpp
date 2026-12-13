@@ -55,6 +55,7 @@
 #include "core/Tools.h"
 #include "ui/CollapsibleSection.h"
 #include "ui/EditorTab.h"
+#include "ui/PlayerTab.h"
 #include "ui/ProgressDelegate.h"
 
 namespace {
@@ -111,6 +112,8 @@ MainWindow::MainWindow(QWidget *parent)
     tabs->addTab(buildConvertTab(), QStringLiteral("CONVERTER"));
     m_editor = new EditorTab(m_queue);
     tabs->addTab(m_editor, QStringLiteral("EDITOR"));
+    m_player = new PlayerTab(m_queue);
+    tabs->addTab(m_player, QStringLiteral("PLAYER"));
     tabs->addTab(buildDownloadTab(), QStringLiteral("DOWNLOAD"));
 
     // Duplo clique num item da fila -> abre-o no editor.
@@ -1376,6 +1379,12 @@ void MainWindow::dropEvent(QDropEvent *e)
         if (!local.isEmpty())
             paths << local;
     }
-    if (!paths.isEmpty())
-        addPaths(paths);
+    if (paths.isEmpty())
+        return;
+    // No separador PLAYER, largar um ficheiro abre-o no player (nao vai para a fila).
+    if (m_tabs->currentWidget() == m_player && QFileInfo(paths.first()).isFile()) {
+        m_player->openFile(paths.first());
+        return;
+    }
+    addPaths(paths);
 }
