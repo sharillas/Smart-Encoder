@@ -5,7 +5,7 @@ project(SmartEncoder VERSION 2.11.1 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Codigo-fonte em UTF-8 (acentos, "—", "·", "©" nos textos da interface).
+# Codigo-fonte em UTF-8 (acentos, "â€”", "Â·", "Â©" nos textos da interface).
 # Sem isto o MSVC le os .cpp como cp1252 e esses caracteres saem corrompidos.
 if(MSVC)
     add_compile_options(/utf-8)
@@ -35,6 +35,9 @@ set(SE_SOURCES
     src/core/UpdateChecker.cpp
     src/ui/ProgressDelegate.cpp
     src/ui/CollapsibleSection.cpp
+    src/core/FrameGrabber.cpp
+    src/ui/Timeline.cpp
+    src/ui/EditorTab.cpp
     resources/resources.qrc
 )
 
@@ -57,6 +60,10 @@ set(SE_HEADERS
     src/core/UpdateChecker.h
     src/ui/ProgressDelegate.h
     src/ui/CollapsibleSection.h
+    src/core/EditList.h
+    src/core/FrameGrabber.h
+    src/ui/Timeline.h
+    src/ui/EditorTab.h
 )
 
 qt_add_executable(SmartEncoder WIN32 ${SE_SOURCES} ${SE_HEADERS})

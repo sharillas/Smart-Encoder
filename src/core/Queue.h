@@ -38,6 +38,12 @@ public:
 
     bool isRunning() const { return m_running; }
 
+    // --- editor ---
+    const Job &jobAt(int row) const { return m_jobs.at(row); }
+    bool isEditable(int row) const;            // video/sequencia, nao em processamento
+    void setEdit(int row, const EditList &e);
+    QString itemName(int row) const;
+
     // Estimativa total (MB) de audio e video para um codec/qualidade.
     void estimate(const QString &codecId, const QString &qualityId,
                   double &audioMB, double &videoMB) const;
@@ -51,6 +57,7 @@ signals:
     void logLine(const QString &line);
     void overallProgress(int done, int total);
     void queueFinished(int ok, int total);
+    void editChanged(int row);
 
 private:
     void runNext();

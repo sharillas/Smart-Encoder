@@ -82,14 +82,29 @@ QVariant Queue::data(const QModelIndex &index, int role) const
     switch (role) {
     case Qt::DisplayRole:
         switch (index.column()) {
-        case ColName: return j.displayName.isEmpty() ? QFileInfo(j.input).fileName()
-                                                      : j.displayName;
+        case ColName: {
+            QString n = itemName(index.row());
+            if (j.edit.isActive(j.info.duration))
+                n += QStringLiteral("   ✂ %1").arg(fmtTime(j.edit.keptDuration(j.info.duration), false));
+            return n;
+        }
         case ColState: return stateText(j);
         case ColProgress: return QStringLiteral("%1%").arg(j.progress);
         }
         break;
-    case Qt::ToolTipRole:
-        return j.input + (j.message.isEmpty() ? QString() : "\n" + j.message);
+    case Qt::ToolTipRole: {
+        QString tip = j.input;
+        if (j.edit.isActive(j.info.duration)) {
+            const QVector<Segment> k = j.edit.keep(j.info.duration);
+            tip += QStringLiteral("\nEditado: %1 trecho(s), %2 de %3")
+                       .arg(k.size())
+                       .arg(fmtTime(j.edit.keptDuration(j.info.duration)),
+                            fmtTime(j.info.duration));
+        }
+        if (!j.message.isEmpty())
+            tip += "\n" + j.message;
+        return tip;
+    }
     case ProgressRole:
         return j.progress;
     case StateRole:
@@ -390,9 +405,49 @@ void Queue::runNext()
     setJobState(m_current, JobState::Running);
     emit overallProgress(m_current, m_jobs.size());
     const Job &cj = m_jobs[m_current];
+    const bool edited = cj.edit.isActive(cj.info.duration);
+    const QVector<Segment> keep = edited ? cj.edit.keep(cj.info.duration) : QVector<Segment>();
+    if (edited && keep.isEmpty()) {
+        // Os cortes removem tudo: vazio aqui NAO pode significar "ficheiro inteiro".
+        emit logLine(QStringLiteral("! %1: a edição não deixa nada para converter.")
+                         .arg(itemName(m_current)));
+        setJobState(m_current, JobState::Failed, QStringLiteral("Edição vazia (tudo cortado)."));
+        QMetaObject::invokeMethod(this, &Queue::runNext, Qt::QueuedConnection);
+        return;
+    }
     m_runner->start(cj.input, m_outDir, cj.info, m_codec, m_quality,
                     cj.isSequence, cj.seqPattern, cj.seqStart,
-                    Settings::instance().importFps(), cj.isImage);
+                    Settings::instance().importFps(), cj.isImage, keep);
+}
+
+QString Queue::itemName(int row) const
+{
+    const Job &j = m_jobs.at(row);
+    return j.displayName.isEmpty() ? QFileInfo(j.input).fileName() : j.displayName;
+}
+
+bool Queue::isEditable(int row) const
+{
+    if (row < 0 || row >= m_jobs.size())
+        return false;
+    const Job &j = m_jobs.at(row);
+    return !j.isImage && j.info.duration > 0 && j.state != JobState::Running;
+}
+
+void Queue::setEdit(int row, const EditList &e)
+{
+    if (!isEditable(row))
+        return;
+    m_jobs[row].edit = e;
+    // Um item ja convertido volta a ficar pendente para ser refeito com o corte.
+    if (m_jobs[row].state != JobState::Pending && !m_running) {
+        m_jobs[row].state = JobState::Pending;
+        m_jobs[row].progress = 0;
+        m_jobs[row].message.clear();
+    }
+    emit dataChanged(index(row, 0), index(row, ColumnCount - 1),
+                     {Qt::DisplayRole, Qt::ToolTipRole, ProgressRole, StateRole});
+    emit editChanged(row);
 }
 
 void Queue::cancel()
@@ -426,7 +481,7 @@ void Queue::estimate(const QString &codecId, const QString &qualityId,
     const bool fpsOverride = (ofps != QLatin1String("original"));
 
     for (const Job &j : m_jobs) {
-        const double dur = j.info.duration > 0 ? j.info.duration : 0.0;
+        const double dur = j.info.duration > 0 ? j.edit.keptDuration(j.info.duration) : 0.0;
         if (dur <= 0.0)
             continue;
         audioMB += sr * bytesPerSample * 2.0 * dur / 1e6;

@@ -54,6 +54,7 @@
 #include "core/SysMonitor.h"
 #include "core/Tools.h"
 #include "ui/CollapsibleSection.h"
+#include "ui/EditorTab.h"
 #include "ui/ProgressDelegate.h"
 
 namespace {
@@ -104,10 +105,22 @@ MainWindow::MainWindow(QWidget *parent)
     m_downloader = new Downloader(this);
 
     auto *tabs = new QTabWidget;
+    m_tabs = tabs;
     tabs->setObjectName(QStringLiteral("tabs"));
     tabs->setDocumentMode(true);
     tabs->addTab(buildConvertTab(), QStringLiteral("CONVERTER"));
+    m_editor = new EditorTab(m_queue);
+    tabs->addTab(m_editor, QStringLiteral("EDITOR"));
     tabs->addTab(buildDownloadTab(), QStringLiteral("DOWNLOAD"));
+
+    // Duplo clique num item da fila -> abre-o no editor.
+    connect(m_table, &QTableView::doubleClicked, this, [this](const QModelIndex &idx) {
+        if (!idx.isValid() || !m_queue->isEditable(idx.row()))
+            return;
+        m_editor->openRow(idx.row());
+        m_tabs->setCurrentWidget(m_editor);
+    });
+    connect(m_queue, &Queue::editChanged, this, [this](int) { updateEstimate(); });
 
     // Corpo: separadores a esquerda + barra lateral de definicoes a direita
     // (a altura toda, redimensionavel e recolhivel — estilo Media Encoder).
@@ -1069,6 +1082,37 @@ void MainWindow::enqueue(const QStringList &paths)
 void MainWindow::requestStart()
 {
     startConvert();
+}
+
+bool MainWindow::isConverting() const
+{
+    return m_queue->isRunning();
+}
+
+void MainWindow::showTab(const QString &name)
+{
+    for (int i = 0; i < m_tabs->count(); ++i)
+        if (m_tabs->tabText(i).compare(name, Qt::CaseInsensitive) == 0)
+            m_tabs->setCurrentIndex(i);
+}
+
+void MainWindow::applyEditSpec(const QString &spec)
+{
+    // "in:out[:a-b,c-d]"  (segundos; out vazio ou -1 = ate ao fim)
+    const QStringList p = spec.split(QLatin1Char(':'));
+    EditList e;
+    if (p.size() > 0 && !p.at(0).isEmpty())
+        e.in = p.at(0).toDouble();
+    if (p.size() > 1 && !p.at(1).isEmpty())
+        e.out = p.at(1).toDouble();
+    if (p.size() > 2)
+        for (const QString &c : p.at(2).split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+            const QStringList ab = c.split(QLatin1Char('-'));
+            if (ab.size() == 2)
+                e.cuts.append({ab.at(0).toDouble(), ab.at(1).toDouble()});
+        }
+    for (int r = 0; r < m_queue->count(); ++r)
+        m_queue->setEdit(r, e);
 }
 
 void MainWindow::addPaths(const QStringList &paths)

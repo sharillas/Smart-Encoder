@@ -14,18 +14,44 @@ JobRunner::JobRunner(QObject *parent) : QObject(parent) {}
 void JobRunner::start(const QString &input, const QString &outputDir, const MediaInfo &info,
                       const QString &codecId, const QString &qualityId,
                       bool isSequence, const QString &seqPattern, int seqStart,
-                      const QString &importFps, bool isImage)
+                      const QString &importFps, bool isImage, const QVector<Segment> &keep)
 {
+    // Editor: janela lida + trechos relativos. A duracao passa a ser a final
+    // (progresso, frames do NotchLC e silencio do .wav usam-na).
+    m_edited = !keep.isEmpty() && !isImage;
+    m_rel.clear();
+    m_segStart = m_segLen = 0.0;
+    const double origDuration = info.duration;
+    if (m_edited) {
+        m_segStart = keep.first().a;
+        m_segLen = keep.last().b - m_segStart;
+        for (const Segment &s : keep)
+            m_rel.append({s.a - m_segStart, s.b - m_segStart});
+    }
     m_cancel = false;
     m_audioOk = false;
     m_input = input;
     m_outDir = outputDir;
     m_info = info;
+    if (m_edited) {
+        double kept = 0.0;
+        for (const Segment &s : m_rel)
+            kept += s.length();
+        m_info.duration = kept;
+    }
     m_isSeq = isSequence;
     m_seqPattern = seqPattern;
     m_seqStart = seqStart;
     m_importFps = importFps.isEmpty() ? QStringLiteral("60") : importFps;
     m_isImage = isImage;
+    m_halfFrame = m_vSeek = m_vOff = 0.0;
+    m_embedCut = false;
+    if (m_edited) {
+        const double fps = m_isSeq ? m_importFps.toDouble() : m_info.fps;
+        m_halfFrame = fps > 0 ? 0.5 / fps : 0.0;
+        m_vSeek = std::max(0.0, m_segStart - m_halfFrame);
+        m_vOff = m_segStart - m_vSeek;
+    }
     m_base = QFileInfo(input).completeBaseName();
     if (m_isSeq) {
         // Nome base sem a numeracao final (frame_0001 -> frame).
@@ -115,6 +141,11 @@ void JobRunner::start(const QString &input, const QString &outputDir, const Medi
                  .arg(m_info.fps, 0, 'f', 0)
                  .arg(m_info.duration > 0 ? QString::number(m_info.duration, 'f', 1) : "?")
                  .arg(m_separateAudio ? QStringLiteral(".wav separado") : QStringLiteral("embebido")));
+    if (m_edited)
+        emit log(QStringLiteral("   ✂ editado: %1 trecho(s) · %2 de %3  (de %4 a %5)")
+                     .arg(m_rel.size())
+                     .arg(fmtTime(m_info.duration), fmtTime(origDuration),
+                          fmtTime(m_segStart), fmtTime(m_segStart + m_segLen)));
 
     if (m_separateAudio)
         startAudio();
@@ -146,8 +177,14 @@ void JobRunner::startAudio()
 
     QStringList args;
     if (m_info.hasAudio) {
-        args = {"-y", "-i", m_input, "-vn", "-acodec", m_bitDepth,
-                "-ar", m_sampleRate, "-progress", "pipe:1", "-nostats", m_wav};
+        args = {"-y"};
+        args += seekArgs(false);
+        args += {"-i", m_input, "-vn"};
+        const QString g = audioGraph(0.0, false);
+        if (!g.isEmpty())
+            args += {"-filter_complex", g, "-map", "[aout]"};
+        args += {"-acodec", m_bitDepth, "-ar", m_sampleRate,
+                 "-progress", "pipe:1", "-nostats", m_wav};
     } else {
         const double d = m_info.duration > 0 ? m_info.duration : 1.0;
         args = {"-y", "-f", "lavfi",
@@ -179,6 +216,9 @@ QString JobRunner::composeVf(const QString &base) const
 {
     // Unico filtro de processamento: gradfun (deband). Robusto em qualquer fonte.
     QStringList f;
+    const QString sel = selectFilter();   // cortes no meio: primeiro, antes de qualquer filtro
+    if (!sel.isEmpty())
+        f << sel;
     if (m_deband)
         f << QStringLiteral("gradfun=1.2:8");   // reduz banding em degrades
     if (!base.isEmpty())
@@ -188,11 +228,69 @@ QString JobRunner::composeVf(const QString &base) const
 
 QStringList JobRunner::inputArgs() const
 {
+    QStringList a = seekArgs(true);
     // Sequencia de imagens: demuxer image2 com fps de entrada e primeiro numero.
     if (m_isSeq)
-        return {"-framerate", m_importFps, "-start_number",
-                QString::number(m_seqStart), "-i", m_seqPattern};
-    return {"-i", m_input};
+        a += {"-framerate", m_importFps, "-start_number",
+              QString::number(m_seqStart), "-i", m_seqPattern};
+    else
+        a += {"-i", m_input};
+    return a;
+}
+
+static QString num(double v) { return QString::number(v, 'f', 6); }
+
+QStringList JobRunner::seekArgs(bool forVideo) const
+{
+    // -ss/-t ANTES do -i: o ffmpeg salta direto para perto do ponto e descodifica
+    // ate ao frame exato (exato porque recodificamos). O tempo de saida comeca em 0.
+    // Video: meio frame antes do IN, para o frame que comeca no IN nao se perder
+    // por arredondamento. Audio: exatamente no IN.
+    if (!m_edited)
+        return {};
+    const double ss = forVideo ? m_vSeek : m_segStart;
+    // Video: fim a meio entre o ultimo frame mantido e o frame do OUT.
+    // (Com audio embebido o -t vale para os dois: vai ate ao fim exato e o
+    //  select corta o video.)
+    const double end = m_segStart + m_segLen - (forVideo && !m_embedCut ? m_halfFrame : 0.0);
+    QStringList a;
+    if (ss > 0.0005)
+        a += {"-ss", num(ss)};
+    a += {"-t", num(end - ss)};
+    return a;
+}
+
+QString JobRunner::selectFilter() const
+{
+    if (!m_edited || (m_rel.size() <= 1 && !m_embedCut))
+        return {};
+    // Mantem os frames de cada trecho [a, b) e renumera os timestamps. O frame que
+    // comeca em a tem t = a + m_vOff; os limites ficam a meio entre frames para nao
+    // dependerem de igualdades em virgula flutuante.
+    // Entre aspas simples as virgulas nao separam filtros.
+    const double sh = m_vOff - m_halfFrame;
+    QStringList parts;
+    for (const Segment &s : m_rel)
+        parts << QStringLiteral("gte(t,%1)*lt(t,%2)").arg(num(s.a + sh), num(s.b + sh));
+    return QStringLiteral("select='%1',setpts=N/FRAME_RATE/TB").arg(parts.join('+'));
+}
+
+QString JobRunner::audioGraph(double offset, bool force) const
+{
+    if (!m_edited || !m_info.hasAudio || (m_rel.size() <= 1 && !force))
+        return {};
+    // atrim e exato a amostra (o aselect so corta em blocos de ~1024 amostras).
+    QStringList g;
+    QString labels;
+    for (int i = 0; i < m_rel.size(); ++i) {
+        g << QStringLiteral("[0:a:0]atrim=start=%1:end=%2,asetpts=PTS-STARTPTS[s%3]")
+                 .arg(num(m_rel[i].a + offset), num(m_rel[i].b + offset)).arg(i);
+        labels += QStringLiteral("[s%1]").arg(i);
+    }
+    if (m_rel.size() == 1)
+        return g.first().replace(QStringLiteral("[s0]"), QStringLiteral("[aout]"));
+    return g.join(';') + QStringLiteral(";%1concat=n=%2:v=0:a=1[aout]")
+                             .arg(labels).arg(m_rel.size());
 }
 
 void JobRunner::startVideo()
@@ -234,15 +332,23 @@ void JobRunner::startVideo()
         cargs.removeAt(vfi + 1);
         cargs.removeAt(vfi);
     }
+    const bool embed = !m_separateAudio && m_info.hasAudio;
+    m_embedCut = embed && m_edited;   // afeta seekArgs/selectFilter abaixo
     const QString vf = composeVf(baseVf);
 
     QStringList args = {"-y"};
     args += inputArgs();
-    const bool embed = !m_separateAudio && m_info.hasAudio;
     if (!embed)
         args += "-an";
     if (!vf.isEmpty())
         args += {"-vf", vf};
+    if (embed) {
+        // O input foi lido meio frame antes do IN (por causa do video): o audio
+        // passa sempre pelo atrim para comecar exatamente no IN.
+        const QString g = audioGraph(m_vOff, true);
+        if (!g.isEmpty())   // audio pelo grafo, video pelo -vf
+            args += {"-filter_complex", g, "-map", "0:v:0", "-map", "[aout]"};
+    }
     args += cargs;
     if (embed) {
         // Audio embebido: AAC em .mp4, PCM em .mov.
@@ -377,21 +483,31 @@ void JobRunner::startNotchVideo()
     {
         QTextStream ts(&bf);
         ts << "@echo off\r\n";
+        ts << "chcp 65001 >nul\r\n";   // o script e UTF-8: caminhos com acentos
         const QString nvf = composeVf(QStringLiteral("vflip"));  // deband/cor + vflip
         ts << '"' << QDir::toNativeSeparators(m_ffmpeg) << '"'
            << " -nostdin -hide_banner";
+        const QStringList seek = seekArgs(true);         // editor: -ss/-t (so numeros)
+        if (!seek.isEmpty())
+            ts << ' ' << seek.join(QLatin1Char(' '));
+        // Num .cmd "%" e expandido (%0 = nome do script): escapar como %% em caminhos
+        // (ex.: o padrao frame_%04d.tiff de uma sequencia ficava estragado).
+        auto bat = [](const QString &s) {
+            return QDir::toNativeSeparators(s).replace(QLatin1Char('%'), QStringLiteral("%%"));
+        };
         if (m_isSeq)
             ts << " -framerate " << m_importFps << " -start_number " << m_seqStart
-               << " -i \"" << QDir::toNativeSeparators(m_seqPattern) << "\"";
+               << " -i \"" << bat(m_seqPattern) << "\"";
         else
-            ts << " -i \"" << QDir::toNativeSeparators(m_input) << "\"";
-        ts << " -an -vf " << nvf << " -pix_fmt rgba";   // o codec NLC1 interpreta como RGBA
+            ts << " -i \"" << bat(m_input) << "\"";
+        // Entre aspas: o select do editor tem virgulas e aspas simples.
+        ts << " -an -vf \"" << nvf << "\" -pix_fmt rgba";   // o codec NLC1 interpreta como RGBA
         if (!m_outFps.isEmpty())
             ts << " -r " << m_outFps;   // converte o fps antes de alimentar o codec
         ts << " -f rawvideo pipe:1 | "
            << '"' << QDir::toNativeSeparators(helper) << "\" "
            << W << ' ' << H << ' ' << m_fpsN << ' ' << m_fpsD << " 0 "
-           << '"' << QDir::toNativeSeparators(m_mov) << "\"\r\n";
+           << '"' << bat(m_mov) << "\"\r\n";
     }
     bf.close();
 

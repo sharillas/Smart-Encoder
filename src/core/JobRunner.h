@@ -4,7 +4,10 @@
 #include <QProcess>
 #include <QString>
 
+#include <QVector>
+
 #include "Codecs.h"
+#include "EditList.h"
 #include "Probe.h"
 
 // Executa UM job: extrai o audio (.wav) e codifica o video no codec escolhido,
@@ -18,7 +21,8 @@ public:
     void start(const QString &input, const QString &outputDir, const MediaInfo &info,
                const QString &codecId, const QString &qualityId,
                bool isSequence = false, const QString &seqPattern = {},
-               int seqStart = 0, const QString &importFps = {}, bool isImage = false);
+               int seqStart = 0, const QString &importFps = {}, bool isImage = false,
+               const QVector<Segment> &keep = {});   // vazio = ficheiro inteiro
     void cancel();
     bool isRunning() const { return m_proc != nullptr; }
 
@@ -38,7 +42,14 @@ private:
     void startSvg();                   // vetoriza imagem -> .svg (vtracer)
     QStringList colorTagArgs() const;  // tags de gama/espaco de cor (ou vazio)
     QString composeVf(const QString &base) const;  // deband (+ filtro base) juntos
-    QStringList inputArgs() const;     // -i ficheiro  OU  -framerate/-start_number/-i padrao
+    QStringList inputArgs() const;     // [-ss/-t] + (-i ficheiro  OU  -framerate/-start_number/-i padrao)
+    // -ss <inicio> -t <dur> quando ha edicao (entrada rapida e exata). O video
+    // entra meio frame antes (para apanhar o frame do ponto de corte), o audio exato.
+    QStringList seekArgs(bool forVideo) const;
+    QString selectFilter() const;      // select=... para cortes no meio (vazio se 1 trecho)
+    // atrim(+concat) com os trechos. offset = desvio do inicio lido face ao ponto IN.
+    // force: gera mesmo com 1 trecho (audio embebido lido com o desvio do video).
+    QString audioGraph(double offset, bool force) const;
     void beginProcess(const QStringList &args, int basePct, int spanPct);
     void handleStdout();
     void handleStderr();
@@ -64,6 +75,16 @@ private:
     QString m_codec, m_effCodec;
     Quality m_quality = Quality::Medium;
     MediaInfo m_info;
+
+    // Editor: trechos a manter. m_seg* e a janela lida (-ss/-t); m_rel sao os
+    // trechos relativos a essa janela (o ffmpeg poe o tempo a 0 no -ss).
+    bool m_edited = false;
+    double m_segStart = 0.0, m_segLen = 0.0;
+    QVector<Segment> m_rel;            // relativos a m_segStart
+    double m_vSeek = 0.0;              // inicio lido para o video (m_segStart - meio frame)
+    double m_vOff = 0.0;               // m_segStart - m_vSeek
+    double m_halfFrame = 0.0;          // 0.5 / fps
+    bool m_embedCut = false;           // edicao + audio embebido (um so input para os dois)
 
     bool m_cancel = false;
     bool m_audioOk = false;

@@ -2,6 +2,7 @@
 
 #include <QString>
 
+#include "EditList.h"
 #include "Probe.h"
 
 enum class JobState {
@@ -30,4 +31,6 @@ struct Job {
     QString displayName;      // nome a mostrar na fila (sequencias)
 
     bool isImage = false;     // imagem unica (PNG/JPEG...) -> vetorizar para SVG
+
+    EditList edit;            // separador EDITOR: IN/OUT + cortes no meio
 };

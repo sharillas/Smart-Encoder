@@ -296,6 +296,17 @@ QTabBar::tab {
 QTabBar::tab:selected { color: #e6edf5; border-bottom: 2px solid #38b6f5; }
 QTabBar::tab:hover:!selected { color: #e6edf5; border-bottom: 2px solid #283345; }
 
+/* ---------- Editor ---------- */
+QLabel#timecode {
+    font-family: "Consolas", "Cascadia Mono", monospace;
+    font-size: 13px;
+    color: #e6edf5;
+    background: #0f151e;
+    border: 1px solid #1c2533;
+    border-radius: 8px;
+    padding: 6px 12px;
+}
+
 /* ---------- Consola de log ---------- */
 QPlainTextEdit#log {
     background: #080b11;

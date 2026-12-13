@@ -6,8 +6,18 @@ Settings &Settings::instance()
     return s;
 }
 
+// SMARTENCODER_SETTINGS=<ficheiro.ini>: perfil isolado (testes automaticos),
+// sem tocar nas definicoes guardadas no registo.
+static QSettings *makeSettings()
+{
+    const QString ini = qEnvironmentVariable("SMARTENCODER_SETTINGS");
+    if (!ini.isEmpty())
+        return new QSettings(ini, QSettings::IniFormat);
+    return new QSettings(QStringLiteral("Smart"), QStringLiteral("Smart Encoder"));
+}
+
 Settings::Settings()
-    : m_s(QStringLiteral("Smart"), QStringLiteral("Smart Encoder"))
+    : m_ptr(makeSettings()), m_s(*m_ptr)
 {
 }
 

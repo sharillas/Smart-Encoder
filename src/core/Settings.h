@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QSettings>
+
+#include <memory>
 #include <QString>
 
 // Configuracao persistente (QSettings).
@@ -80,5 +82,6 @@ public:
 
 private:
     Settings();
-    QSettings m_s;
+    std::unique_ptr<QSettings> m_ptr;   // registo, ou .ini se SMARTENCODER_SETTINGS
+    QSettings &m_s;
 };

@@ -15,6 +15,8 @@ class Queue;
 class Downloader;
 class SysMonitor;
 class UpdateChecker;
+class QTabWidget;
+class EditorTab;
 
 // Janela principal do Smart Encoder (layout tipo Adobe Media Encoder).
 class MainWindow : public QMainWindow
@@ -25,6 +27,9 @@ public:
 
     void enqueue(const QStringList &paths);   // abrir ficheiros/pastas por argumento
     void requestStart();                      // iniciar conversao programaticamente
+    void showTab(const QString &name);        // "editor", "player", ... (linha de comandos)
+    void applyEditSpec(const QString &spec);  // "in:out[:a-b,c-d]" em todos os itens (testes)
+    bool isConverting() const;
 
 protected:
     void dragEnterEvent(QDragEnterEvent *e) override;
@@ -67,6 +72,8 @@ private:
 
     Queue *m_queue = nullptr;
     QTableView *m_table = nullptr;
+    QTabWidget *m_tabs = nullptr;
+    EditorTab *m_editor = nullptr;
     UpdateChecker *m_updater = nullptr;
     QLabel *m_updateLabel = nullptr;        // aviso de nova versao (header)
     QLabel *m_versionLabel = nullptr;       // rodape: versao + estado da atualizacao
