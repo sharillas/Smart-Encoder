@@ -28,12 +28,11 @@ signals:
     void finished(bool ok, const QString &message, const QString &wav, const QString &mov);
 
 private:
-    enum class Step { Idle, Audio, Video, NotchEnc, NotchRemux };
+    enum class Step { Idle, Audio, Video, NotchEnc };
 
     void startAudio();
     void startVideo();
-    void startNotchVideo();            // pipeline NotchLC nativo (VfW)
-    void startNotchRemux();            // AVI NotchLC -> .mov (-c copy)
+    void startNotchVideo();            // pipeline NotchLC nativo (VfW -> .mov direto)
     void cleanupNotch();
     void startTiffSequence();          // exporta video -> pasta de .tiff numerados
     void startSvg();                   // vetoriza imagem -> .svg (vtracer)
@@ -72,7 +71,6 @@ private:
 
     // Pipeline NotchLC nativo.
     bool m_useNotchNative = false;
-    QString m_tmpAvi;
     QString m_notchBatch;
     int m_fpsN = 25, m_fpsD = 1;
     double m_totalFrames = 0.0;

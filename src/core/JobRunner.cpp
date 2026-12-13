@@ -345,7 +345,7 @@ void JobRunner::startNotchVideo()
 {
     m_step = Step::NotchEnc;
     m_basePct = 50;
-    m_spanPct = 40;   // audio 0-50, encode 50-90, remux 90-100
+    m_spanPct = 50;   // audio 0-50, encode 50-100 (o helper escreve o .mov final)
 
     const int W = m_info.width > 0 ? m_info.width : 1920;
     const int H = m_info.height > 0 ? m_info.height : 1080;
@@ -356,15 +356,18 @@ void JobRunner::startNotchVideo()
     m_fpsD = 1000;
     m_totalFrames = (m_info.duration > 0 && fps > 0) ? m_info.duration * fps : 0.0;
 
-    m_tmpAvi = QDir(m_outDir).filePath("." + m_base + "_nlc_tmp.avi");
+    // O helper escreve diretamente o .mov final (64 bits, sem limite de 4 GB).
+    // Antes passava por um AVI temporario (VfW AVIFile, 32 bits) que acima de
+    // 4 GB se corrompia em silencio -> .mov cinzento no Pixera.
     m_notchBatch = QDir(m_outDir).filePath("." + m_base + "_nlc.cmd");
-    QFile::remove(m_tmpAvi);
+    QFile::remove(m_mov);
+    QFile::remove(QDir(m_outDir).filePath("." + m_base + "_nlc_tmp.avi"));   // restos de versoes antigas
 
     const QString helper = Tools::notchHelper();
     emit log(QStringLiteral("   video -> %1  (NotchLC nativo, %2x%3)")
                  .arg(QFileInfo(m_mov).fileName()).arg(W).arg(H));
 
-    // Pipeline num unico shell: ffmpeg decode (BGRA, vflip) | se_notchlc -> AVI.
+    // Pipeline num unico shell: ffmpeg decode (RGBA, vflip) | se_notchlc -> .mov.
     // Um pipe de shell e fiavel (o encadeamento de dois QProcess bloqueia no fim).
     QFile bf(m_notchBatch);
     if (!bf.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -388,7 +391,7 @@ void JobRunner::startNotchVideo()
         ts << " -f rawvideo pipe:1 | "
            << '"' << QDir::toNativeSeparators(helper) << "\" "
            << W << ' ' << H << ' ' << m_fpsN << ' ' << m_fpsD << " 0 "
-           << '"' << QDir::toNativeSeparators(m_tmpAvi) << "\"\r\n";
+           << '"' << QDir::toNativeSeparators(m_mov) << "\"\r\n";
     }
     bf.close();
 
@@ -409,21 +412,8 @@ void JobRunner::startNotchVideo()
                   {QStringLiteral("/c"), QDir::toNativeSeparators(m_notchBatch)});
 }
 
-void JobRunner::startNotchRemux()
-{
-    m_step = Step::NotchRemux;
-    emit log(QStringLiteral("   remux -> %1  (-c copy, sem recompressao)")
-                 .arg(QFileInfo(m_mov).fileName()));
-    QFile::remove(m_mov);
-    const QStringList args = {"-y", "-hide_banner", "-i", m_tmpAvi,
-                              "-c", "copy", "-movflags", "+faststart", m_mov};
-    beginProcess(args, 90, 10);
-}
-
 void JobRunner::cleanupNotch()
 {
-    if (!m_tmpAvi.isEmpty())
-        QFile::remove(m_tmpAvi);
     if (!m_notchBatch.isEmpty())
         QFile::remove(m_notchBatch);
 }
@@ -501,14 +491,19 @@ void JobRunner::procFinished(int code, QProcess::ExitStatus status)
     const bool ok = (status == QProcess::NormalExit && code == 0);
 
     if (m_step == Step::NotchEnc) {
-        const bool good = ok && QFileInfo::exists(m_tmpAvi) && QFileInfo(m_tmpAvi).size() > 0;
+        const bool good = ok && QFileInfo::exists(m_mov) && QFileInfo(m_mov).size() > 0;
+        cleanupNotch();
         if (!good) {
-            fail(QStringLiteral("Falha no encode NotchLC nativo (codigo %1).").arg(code));
-            cleanupNotch();
+            // 12 = erro de escrita no helper (disco cheio?); o .mov parcial ja foi apagado.
+            fail(code == 12
+                     ? QStringLiteral("Falha a escrever o NotchLC (disco cheio?).")
+                     : QStringLiteral("Falha no encode NotchLC nativo (codigo %1).").arg(code));
             return;
         }
-        emitProgress(1.0);
-        startNotchRemux();
+        emit progress(100);
+        emit log(QStringLiteral("   OK: %1  +  %2")
+                     .arg(QFileInfo(m_wav).fileName(), QFileInfo(m_mov).fileName()));
+        emit finished(true, QStringLiteral("Concluido."), m_wav, m_mov);
         return;
     }
 
@@ -534,20 +529,6 @@ void JobRunner::procFinished(int code, QProcess::ExitStatus status)
                          .arg(QFileInfo(m_wav).fileName(), QFileInfo(m_mov).fileName()));
         else
             emit log(QStringLiteral("   OK: %1  (audio embebido)").arg(QFileInfo(m_mov).fileName()));
-        emit finished(true, QStringLiteral("Concluido."), m_wav, m_mov);
-        return;
-    }
-
-    if (m_step == Step::NotchRemux) {
-        if (!ok || !QFileInfo::exists(m_mov)) {
-            fail(QStringLiteral("Falha no remux NotchLC (codigo %1).").arg(code));
-            cleanupNotch();
-            return;
-        }
-        cleanupNotch();   // remove AVI temporario + liberta dec/helper
-        emit progress(100);
-        emit log(QStringLiteral("   OK: %1  +  %2")
-                     .arg(QFileInfo(m_wav).fileName(), QFileInfo(m_mov).fileName()));
         emit finished(true, QStringLiteral("Concluido."), m_wav, m_mov);
         return;
     }

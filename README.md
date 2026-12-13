@@ -67,9 +67,10 @@ opções via fila de conversão.
 
 > **NotchLC nativo (sem Adobe):** o Smart Encoder codifica NotchLC diretamente pelo codec
 > oficial da Notch (plugin QuickTime/AVI, `NotchLCCodec.dll`) através da API *Video for
-> Windows* — alimenta os frames ao codec (`ICCompress`), escreve um AVI NotchLC e faz
-> *remux* `-c copy` para `.mov`. Resultado: `.mov` NotchLC nativo (tag `nclc`, 12-bit com
-> alpha), pronto para **Pixera**, disguise, Notch, etc. O instalador inclui o plugin da
+> Windows* — alimenta os frames ao codec (`ICCompress`) e escreve **diretamente** o `.mov`
+> final (sem AVI intermédio nem remux; `mdat`/`co64` de 64 bits, **sem limite de 4 GB**).
+> Resultado: `.mov` NotchLC nativo (tag `nclc`, 12-bit), pronto para **Pixera**, disguise,
+> Notch, etc. O instalador inclui o plugin da
 > Notch como componente opcional; se o codec não estiver presente, a app faz fallback para
 > ProRes 422 HQ. O **HAP** continua a ser a alternativa livre com alpha, também incluída.
 

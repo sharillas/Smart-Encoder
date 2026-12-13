@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(SmartEncoder VERSION 2.11.0 LANGUAGES CXX)
+project(SmartEncoder VERSION 2.11.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -70,7 +70,8 @@ set_target_properties(SmartEncoder PROPERTIES
 
 # ---------------------------------------------------------------------
 # Helper nativo NotchLC (encoder VfW). Console app independente do Qt:
-# recebe frames BGRA pelo stdin e escreve um AVI NotchLC via ICCompress.
+# recebe frames RGBA pelo stdin, codifica via ICCompress e escreve o .mov
+# final diretamente (mdat/co64 de 64 bits, sem limite de 4 GB).
 # ---------------------------------------------------------------------
 if(WIN32)
     add_executable(se_notchlc tools/notchlc/se_notchlc.cpp)
