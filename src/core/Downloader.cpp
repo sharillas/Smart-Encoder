@@ -47,8 +47,20 @@ void Downloader::start(const QStringList &urls, const QString &outDir, const QSt
         args << "-f" << (vsel + "+ba/" + best) << "--merge-output-format" << "mp4";
     }
 
-    // Imprime o caminho final de cada ficheiro (apos merge/move).
-    args << "--no-simulate" << "--print" << "after_move:filepath";
+    // Imprime o titulo no inicio e o caminho final de cada ficheiro (apos merge/move).
+    // ATENCAO: --print liga o modo silencioso do yt-dlp, que esconde o progresso;
+    // --progress volta a mostra-lo (sem isto a app parecia encravada em "a iniciar").
+    args << "--progress" << "--color" << "never";
+    args << "--no-simulate"
+         << "--print" << "before_dl:>> %(title)s  [%(resolution)s]"
+         << "--print" << "after_move:filepath";
+
+    // Video+audio sao duas transferencias (bv* e ba): a barra combina as duas.
+    m_parts = (format == QLatin1String("both")) ? 2 : 1;
+    m_partsDone = 0;
+    m_lastPct = 0.0;
+    m_lastLogged = -1;
+    m_merging = false;
     args << urls;
 
     if (m_proc) {
@@ -64,6 +76,15 @@ void Downloader::start(const QStringList &urls, const QString &outDir, const QSt
     connect(m_proc, &QProcess::readyReadStandardOutput, this, &Downloader::onStdout);
     connect(m_proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
             this, &Downloader::onFinished);
+    // Se o yt-dlp nem arrancar, o QProcess nao emite finished: sem isto a app
+    // ficava para sempre em "a iniciar".
+    connect(m_proc, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart)
+            return;
+        emit log(QStringLiteral("! Não foi possível iniciar o yt-dlp: %1").arg(m_proc->errorString()));
+        emit progress(0);
+        emit finished(false, m_outputs);
+    });
 
     emit log(QStringLiteral("yt-dlp: a iniciar (%1 URL)...").arg(urls.size()));
     m_proc->start(yt, args);
@@ -88,14 +109,43 @@ void Downloader::onStdout()
 {
     QString data = QString::fromUtf8(m_proc->readAllStandardOutput());
     data.replace('\r', '\n');
-    static const QRegularExpression pct(QStringLiteral("\\[download\\]\\s+(\\d+(?:\\.\\d+)?)%"));
+    // "[download]  42.3% of   44.14MiB at    2.12MiB/s ETA 00:20"
+    static const QRegularExpression pct(QStringLiteral(
+        "\\[download\\]\\s+(\\d+(?:\\.\\d+)?)%(?:\\s+of\\s+~?\\s*(\\S+))?"
+        "(?:.*?\\bat\\s+(\\S+))?(?:.*?\\bETA\\s+(\\S+))?"));
     for (const QString &raw : data.split('\n', Qt::SkipEmptyParts)) {
         const QString line = raw.trimmed();
         if (line.isEmpty())
             continue;
         const auto m = pct.match(line);
         if (m.hasMatch()) {
-            emit progress(int(m.captured(1).toDouble()));
+            const double p = m.captured(1).toDouble();
+            // Nova transferencia (ex.: o audio depois do video): o % volta ao inicio.
+            if (p + 5.0 < m_lastPct && m_partsDone + 1 < m_parts)
+                ++m_partsDone;
+            m_lastPct = p;
+            const double overall = (m_partsDone * 100.0 + p) / qMax(1, m_parts);
+            emit progress(qBound(0, int(overall), 99));
+            // No log, uma linha a cada 10% (tamanho, velocidade, tempo restante).
+            const int step = int(overall) / 10;
+            if (step != m_lastLogged && m.captured(2).size()) {
+                m_lastLogged = step;
+                const QString part = m_parts > 1 ? (m_partsDone == 0 ? QStringLiteral("vídeo")
+                                                                     : QStringLiteral("áudio"))
+                                                 : QStringLiteral("ficheiro");
+                QString eta = m.captured(4);
+                if (eta.isEmpty() || eta == QLatin1String("Unknown"))
+                    eta = QStringLiteral("?");
+                QString spd = m.captured(3);
+                if (spd.isEmpty() || spd == QLatin1String("Unknown"))
+                    spd = QStringLiteral("?");
+                emit log(QStringLiteral("   %1%  ·  %2 %3  ·  %4  ·  faltam %5")
+                             .arg(int(overall), 3).arg(part, m.captured(2), spd, eta));
+            }
+            if (p >= 100.0 && m_partsDone + 1 >= m_parts && m_parts > 1 && !m_merging) {
+                m_merging = true;
+                emit log(QStringLiteral("   a juntar vídeo + áudio…"));
+            }
             continue;   // nao poluir o log com cada linha de progresso
         }
         // Caminho final impresso pelo --print after_move:filepath?
@@ -106,6 +156,14 @@ void Downloader::onStdout()
                 emit log(QStringLiteral("   OK: ") + QFileInfo(line).fileName());
             }
             continue;
+        }
+        if (line.startsWith(QLatin1String(">> "))) {
+            // Inicio de um novo video (--print before_dl): o progresso recomeca.
+            m_partsDone = 0;
+            m_lastPct = 0.0;
+            m_lastLogged = -1;
+            m_merging = false;
+            emit progress(0);
         }
         emit log(QStringLiteral("   ") + line);
     }

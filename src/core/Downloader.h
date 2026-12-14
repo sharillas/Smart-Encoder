@@ -33,4 +33,10 @@ private:
     QStringList m_outputs;
     QString m_outDir;
     bool m_cancel = false;
+
+    // Progresso global: video+audio sao duas transferencias seguidas.
+    int m_parts = 1, m_partsDone = 0;
+    double m_lastPct = 0.0;
+    int m_lastLogged = -1;
+    bool m_merging = false;
 };
