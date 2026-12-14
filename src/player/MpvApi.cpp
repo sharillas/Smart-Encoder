@@ -7,10 +7,17 @@
 
 #include <type_traits>
 
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 QString MpvApi::dllPath()
 {
     const QDir app(QCoreApplication::applicationDirPath());
-    for (const QString &rel : {QStringLiteral("libmpv-2.dll"), QStringLiteral("mpv/libmpv-2.dll")}) {
+    for (const QString &rel : {QStringLiteral("mpv/libmpv-2.dll"), QStringLiteral("libmpv-2.dll")}) {
         const QString p = app.filePath(rel);
         if (QFileInfo::exists(p))
             return p;
@@ -29,6 +36,13 @@ const MpvApi *MpvApi::get(QString *why)
         if (path.isEmpty()) {
             reason = QStringLiteral("libmpv-2.dll não encontrada junto ao Smart Encoder.");
         } else {
+#ifdef Q_OS_WIN
+            // As dependencias (FFmpeg LGPL, libass, libplacebo...) estao na mesma pasta
+            // que a libmpv (mpv\): carregar com o caminho completo e a pesquisa
+            // "alterada" faz o Windows procura-las ali, sem as misturar com as do Qt.
+            LoadLibraryExW(reinterpret_cast<const wchar_t *>(QDir::toNativeSeparators(path).utf16()),
+                           nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+#endif
             static QLibrary lib(path);
             if (!lib.load()) {
                 reason = QStringLiteral("Não foi possível carregar o libmpv: %1").arg(lib.errorString());

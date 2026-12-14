@@ -31,6 +31,12 @@ public:
     void showTab(const QString &name);        // "editor", "player", ... (linha de comandos)
     void applyEditSpec(const QString &spec);  // "in:out[:a-b,c-d]" em todos os itens (testes)
     bool isConverting() const;
+    void requestDownload(const QString &url); // separador DOWNLOAD (testes)
+    bool isDownloading() const;
+    QString downloadLog() const;
+    void playFile(const QString &path);       // separador PLAYER (testes)
+    void playerScreenshot(const QString &png);
+    QString playerStatus() const;
 
 protected:
     void dragEnterEvent(QDragEnterEvent *e) override;

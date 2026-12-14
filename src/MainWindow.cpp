@@ -1092,6 +1092,38 @@ bool MainWindow::isConverting() const
     return m_queue->isRunning();
 }
 
+void MainWindow::requestDownload(const QString &url)
+{
+    m_urlEdit->setPlainText(url);
+    startDownload();
+}
+
+bool MainWindow::isDownloading() const
+{
+    return m_dlCancelBtn && m_dlCancelBtn->isEnabled();
+}
+
+QString MainWindow::downloadLog() const
+{
+    return m_dlLog ? m_dlLog->toPlainText() : QString();
+}
+
+void MainWindow::playFile(const QString &path)
+{
+    m_tabs->setCurrentWidget(m_player);
+    m_player->openFile(path);
+}
+
+void MainWindow::playerScreenshot(const QString &png)
+{
+    m_player->screenshotTo(png);
+}
+
+QString MainWindow::playerStatus() const
+{
+    return m_player->statusText();
+}
+
 void MainWindow::showTab(const QString &name)
 {
     for (int i = 0; i < m_tabs->count(); ++i)

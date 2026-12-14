@@ -35,7 +35,7 @@ int main(int argc, char *argv[])
     // --edit <in:out[:a-b,c-d...]>: aplica uma edicao a todos os itens (testes).
     QStringList files;
     bool run = false, quitWhenDone = false;
-    QString snapshot, tab, edit;
+    QString snapshot, tab, edit, download, dllog, play, playshot;
     const QStringList args = app.arguments();
     for (int i = 1; i < args.size(); ++i) {
         if (args.at(i) == QStringLiteral("--run"))
@@ -48,6 +48,14 @@ int main(int argc, char *argv[])
             tab = args.at(++i);
         else if (args.at(i) == QStringLiteral("--edit") && i + 1 < args.size())
             edit = args.at(++i);
+        else if (args.at(i) == QStringLiteral("--download") && i + 1 < args.size())
+            download = args.at(++i);
+        else if (args.at(i) == QStringLiteral("--dllog") && i + 1 < args.size())
+            dllog = args.at(++i);
+        else if (args.at(i) == QStringLiteral("--play") && i + 1 < args.size())
+            play = args.at(++i);
+        else if (args.at(i) == QStringLiteral("--playshot") && i + 1 < args.size())
+            playshot = args.at(++i);
         else
             files << args.at(i);
     }
@@ -71,6 +79,43 @@ int main(int argc, char *argv[])
                 QApplication::quit();
         });
         QTimer::singleShot(2000, poll, [poll] { poll->start(500); });
+    }
+    if (!download.isEmpty()) {
+        // --download <url> [--dllog f]: corre o separador DOWNLOAD (testes); sai no fim
+        // e grava o log do separador em f.
+        QTimer::singleShot(600, &window, [&window, download] {
+            window.showTab(QStringLiteral("download"));
+            window.requestDownload(download);
+        });
+        auto *poll = new QTimer(&window);
+        QObject::connect(poll, &QTimer::timeout, &window, [&window, dllog] {
+            if (window.isDownloading())
+                return;
+            if (!dllog.isEmpty()) {
+                QFile f(dllog);
+                if (f.open(QIODevice::WriteOnly | QIODevice::Text))
+                    f.write(window.downloadLog().toUtf8());
+            }
+            QApplication::quit();
+        });
+        QTimer::singleShot(2500, poll, [poll] { poll->start(500); });
+    }
+    if (!play.isEmpty()) {
+        // --play <ficheiro> [--playshot f.png]: abre no PLAYER, grava o que o mpv
+        // desenha (screenshot "window" do mpv) + estado em f.png.txt e sai (testes).
+        QTimer::singleShot(500, &window, [&window, play] { window.playFile(play); });
+        QTimer::singleShot(6000, &window, [&window, playshot] {
+            if (!playshot.isEmpty())
+                window.playerScreenshot(playshot);
+        });
+        QTimer::singleShot(8000, &window, [&window, playshot] {
+            if (!playshot.isEmpty()) {
+                QFile f(playshot + QStringLiteral(".txt"));
+                if (f.open(QIODevice::WriteOnly | QIODevice::Text))
+                    f.write(window.playerStatus().toUtf8());
+            }
+            QApplication::quit();
+        });
     }
     if (!snapshot.isEmpty())
         QTimer::singleShot(4500, &window, [&window, snapshot] {

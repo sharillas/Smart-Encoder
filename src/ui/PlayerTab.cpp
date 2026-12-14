@@ -375,6 +375,22 @@ QString PlayerTab::propString(const char *name) const
     return r;
 }
 
+void PlayerTab::screenshotTo(const QString &png)
+{
+    command({"screenshot-to-file", png.toUtf8(), "window"});
+}
+
+QString PlayerTab::statusText() const
+{
+    if (!m_api)
+        return QStringLiteral("indisponivel: ") + m_unavailable;
+    return QStringLiteral("mpv=%8 visivel=%9 pendente='%10' msg='%11' | "
+                          "pos=%1 dur=%2 paused=%3 drops=%4 vo=%5 hwdec=%6 | %7")
+        .arg(m_pos, 0, 'f', 3).arg(m_dur, 0, 'f', 3).arg(m_paused).arg(m_drops)
+        .arg(propString("current-vo"), propString("hwdec-current"), m_info->text())
+        .arg(m_mpv != nullptr).arg(isVisible()).arg(m_pendingFile, m_message->text());
+}
+
 void PlayerTab::togglePause()
 {
     if (m_mpv)

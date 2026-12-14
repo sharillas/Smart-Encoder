@@ -30,6 +30,9 @@ public:
 
     void openFile(const QString &path);
     bool isAvailable() const { return m_api != nullptr; }
+    // Testes: grava o que o mpv esta a desenhar (so o video, nao o ecra) e o estado.
+    void screenshotTo(const QString &png);
+    QString statusText() const;
 
 protected:
     void showEvent(QShowEvent *e) override;
