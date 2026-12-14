@@ -149,6 +149,12 @@ formato — **vídeo + áudio (.mp4)**, **só áudio (.wav)** ou **só vídeo** 
 URLs para colar outro link. Os ficheiros descarregados são **adicionados automaticamente à
 fila de conversão**.
 
+O log mostra o título, a resolução e o progresso (vídeo e áudio, com velocidade e tempo
+restante). Erros temporários do YouTube (links expirados, 403/429, quedas de ligação) são
+repetidos automaticamente. Para o YouTube, o `yt-dlp` usa o **[Deno](https://deno.com)**
+(embutido, licença MIT) para resolver os desafios JavaScript dos links — sem ele o YouTube
+pode limitar a velocidade ou invalidar links a meio, sobretudo em 4K.
+
 > Usa apenas para conteúdo a que tens direito, respeitando os termos de cada plataforma.
 > Conteúdo privado (ex.: Instagram) pode exigir início de sessão.
 

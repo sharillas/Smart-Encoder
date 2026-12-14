@@ -24,6 +24,9 @@ xcopy /Y /E "%FFSRC%\*" "%APP%\ffmpeg\bin\" >nul
 echo === yt-dlp embutido ===
 mkdir "%APP%\yt-dlp"
 copy /Y "%ROOT%\third_party\yt-dlp\yt-dlp.exe" "%APP%\yt-dlp\" >nul
+REM Deno (runtime JS que o yt-dlp usa para os desafios do YouTube; MIT)
+if exist "%ROOT%\third_party\yt-dlp\deno.exe" copy /Y "%ROOT%\third_party\yt-dlp\deno.exe" "%APP%\yt-dlp\" >nul
+if exist "%ROOT%\third_party\yt-dlp\LICENSE-deno.md" copy /Y "%ROOT%\third_party\yt-dlp\LICENSE-deno.md" "%APP%\yt-dlp\" >nul
 
 echo === vtracer embutido (PNG/JPEG -^> SVG) ===
 mkdir "%APP%\vtracer"
