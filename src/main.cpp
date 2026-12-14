@@ -61,6 +61,11 @@ int main(int argc, char *argv[])
     }
 
     MainWindow window;
+    // Nos modos de teste/automacao nao instalar atualizacoes sozinho (so com dry-run).
+    const bool testMode = run || !snapshot.isEmpty() || !download.isEmpty() || !play.isEmpty()
+                          || !edit.isEmpty();
+    if (testMode && !qEnvironmentVariableIsSet("SMARTENCODER_UPDATE_DRYRUN"))
+        window.setAutoUpdateEnabled(false);
     window.show();
 
     if (!files.isEmpty())

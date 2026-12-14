@@ -18,6 +18,8 @@ class UpdateChecker;
 class QTabWidget;
 class EditorTab;
 class PlayerTab;
+class AutoUpdater;
+class QTimer;
 
 // Janela principal do Smart Encoder (layout tipo Adobe Media Encoder).
 class MainWindow : public QMainWindow
@@ -31,6 +33,7 @@ public:
     void showTab(const QString &name);        // "editor", "player", ... (linha de comandos)
     void applyEditSpec(const QString &spec);  // "in:out[:a-b,c-d]" em todos os itens (testes)
     bool isConverting() const;
+    void setAutoUpdateEnabled(bool on) { m_autoUpdateEnabled = on; }   // modos de teste
     void requestDownload(const QString &url); // separador DOWNLOAD (testes)
     bool isDownloading() const;
     QString downloadLog() const;
@@ -56,6 +59,10 @@ private:
 
     void setSidebarVisible(bool on);    // mostra/esconde a barra lateral (guardado)
     void runUpdateCheck();              // verifica a ultima versao no GitHub
+    bool startAutoUpdate(const QString &ver, const QString &url);  // descarga automatica
+    void updateTick();                  // contagem decrescente / espera por trabalho em curso
+    void postponeUpdate();
+    void installUpdateNow();
     void setVersionState(const QString &html);
 
     void startDownload();
@@ -86,6 +93,11 @@ private:
     QLabel *m_updateLabel = nullptr;        // aviso de nova versao (header)
     QLabel *m_versionLabel = nullptr;       // rodape: versao + estado da atualizacao
     bool m_updateChecking = false;
+    AutoUpdater *m_autoUpd = nullptr;       // descarga + instalacao automaticas
+    QTimer *m_updTimer = nullptr;
+    QString m_updVersion, m_updUrl;
+    int m_updCountdown = 10;
+    bool m_autoUpdateEnabled = true;        // desligado nos modos de teste
 
     QSplitter *m_mainSplit = nullptr;       // [separadores | barra lateral]
     QWidget *m_sidebar = nullptr;           // barra lateral de definicoes

@@ -49,6 +49,7 @@
 #include "core/Queue.h"
 #include "core/Settings.h"
 #include "core/UpdateChecker.h"
+#include "core/AutoUpdater.h"
 #include <QDesktopServices>
 #include <QTimer>
 #include "core/SysMonitor.h"
@@ -839,6 +840,12 @@ void MainWindow::buildFooter()
     connect(m_versionLabel, &QLabel::linkActivated, this, [this](const QString &href) {
         if (href == QLatin1String("check"))
             runUpdateCheck();
+        else if (href == QLatin1String("installnow"))
+            installUpdateNow();
+        else if (href == QLatin1String("postpone"))
+            postponeUpdate();
+        else if (href == QLatin1String("openupdate"))
+            QDesktopServices::openUrl(QUrl::fromLocalFile(AutoUpdater::downloadDir()));
         else
             QDesktopServices::openUrl(QUrl(href));
     });
@@ -884,6 +891,8 @@ void MainWindow::runUpdateCheck()
         connect(m_updater, &UpdateChecker::updateAvailable, this,
                 [this](const QString &ver, const QString &url) {
                     m_updateChecking = false;
+                    if (startAutoUpdate(ver, url))
+                        return;   // descarga + instalacao automaticas
                     setVersionState(
                         QStringLiteral("<a href=\"%1\" style=\"color:%2;text-decoration:none;\">"
                                        "<b>⬆ nova versão v%3 — descarregar</b></a>")
@@ -918,7 +927,134 @@ void MainWindow::runUpdateCheck()
     m_updateChecking = true;
     setVersionState(QStringLiteral("<span style='color:%1'>a verificar atualizações…</span>")
                         .arg(QLatin1String(kMuted)));
-    m_updater->check(QApplication::applicationVersion());
+    // SMARTENCODER_FAKE_VERSION: finge uma versao antiga (testes da atualizacao).
+    const QString fake = qEnvironmentVariable("SMARTENCODER_FAKE_VERSION");
+    m_updater->check(fake.isEmpty() ? QApplication::applicationVersion() : fake);
+}
+
+// ---------------------------------------------------------------- atualizacao automatica
+
+bool MainWindow::startAutoUpdate(const QString &ver, const QString &url)
+{
+    if (!m_autoUpdateEnabled || !Settings::instance().autoUpdate())
+        return false;
+    const bool installed = AutoUpdater::isInstalledCopy();
+    const ReleaseAsset asset = installed ? m_updater->installer() : m_updater->portable();
+    if (!asset.isValid())
+        return false;
+    if (m_autoUpd && m_autoUpd->isBusy())
+        return true;
+
+    m_updVersion = ver;
+    m_updUrl = url;
+    if (!m_autoUpd) {
+        m_autoUpd = new AutoUpdater(this);
+        connect(m_autoUpd, &AutoUpdater::progress, this, [this](int pct) {
+            if (pct < 100)
+                setVersionState(QStringLiteral("<span style='color:%1'><b>⬆ v%2</b> — a descarregar "
+                                               "%3%</span>")
+                                    .arg(QLatin1String(kAccent), m_updVersion).arg(pct));
+        });
+        connect(m_autoUpd, &AutoUpdater::failed, this, [this](const QString &why) {
+            m_log->appendPlainText(QStringLiteral("! Atualização automática: %1").arg(why));
+            setVersionState(QStringLiteral("<a href=\"%1\" style=\"color:%2;text-decoration:none;\">"
+                                           "<b>⬆ nova versão v%3 — descarregar</b></a>")
+                                .arg(m_updUrl, QLatin1String(kAccent), m_updVersion));
+        });
+        connect(m_autoUpd, &AutoUpdater::ready, this, [this](const QString &file) {
+            if (!AutoUpdater::isInstalledCopy()) {
+                // Portatil: nao se pode substituir a si propria enquanto esta aberta.
+                setVersionState(QStringLiteral("<span style='color:%1'><b>⬆ v%2 descarregada</b></span>"
+                                               "&nbsp;&nbsp;<a href='openupdate' style='color:%3;"
+                                               "text-decoration:none;'>abrir pasta</a>")
+                                    .arg(QLatin1String(kOk), m_updVersion, QLatin1String(kAccent)));
+                statusBar()->showMessage(
+                    QStringLiteral("Nova versão portátil v%1 guardada em %2").arg(m_updVersion, file), 15000);
+                return;
+            }
+            m_updCountdown = 10;
+            if (!m_updTimer) {
+                m_updTimer = new QTimer(this);
+                m_updTimer->setInterval(1000);
+                connect(m_updTimer, &QTimer::timeout, this, &MainWindow::updateTick);
+            }
+            m_updTimer->start();
+            updateTick();
+        });
+    }
+    if (m_updateLabel)
+        m_updateLabel->setVisible(false);
+    m_autoUpd->download(asset);
+    return true;
+}
+
+void MainWindow::updateTick()
+{
+    // Nunca interrompe trabalho: espera que a conversao / o download terminem.
+    if (isConverting() || isDownloading()) {
+        m_updCountdown = 10;
+        setVersionState(QStringLiteral("<span style='color:%1'><b>⬆ v%2 pronta</b> — instala "
+                                       "quando o trabalho em curso terminar</span>")
+                            .arg(QLatin1String(kAccent), m_updVersion));
+        return;
+    }
+    if (m_updCountdown <= 0) {
+        installUpdateNow();
+        return;
+    }
+    setVersionState(QStringLiteral("<span style='color:%1'><b>⬆ a instalar v%2 em %3 s</b></span>"
+                                   "&nbsp;&nbsp;<a href='installnow' style='color:%4;"
+                                   "text-decoration:none;'>agora</a>&nbsp;·&nbsp;"
+                                   "<a href='postpone' style='color:%5;text-decoration:none;'>adiar</a>")
+                        .arg(QLatin1String(kAccent), m_updVersion)
+                        .arg(m_updCountdown)
+                        .arg(QLatin1String(kAccent), QLatin1String(kMuted)));
+    if (m_updCountdown == 10)
+        statusBar()->showMessage(QStringLiteral("Nova versão v%1 descarregada e verificada: o Smart "
+                                                "Encoder vai fechar, instalar e abrir de novo.")
+                                     .arg(m_updVersion), 10000);
+    --m_updCountdown;
+}
+
+void MainWindow::postponeUpdate()
+{
+    if (m_updTimer)
+        m_updTimer->stop();
+    setVersionState(QStringLiteral("<span style='color:%1'><b>⬆ v%2 pronta</b></span>"
+                                   "&nbsp;&nbsp;<a href='installnow' style='color:%3;"
+                                   "text-decoration:none;'>instalar agora</a>")
+                        .arg(QLatin1String(kAccent), m_updVersion, QLatin1String(kAccent)));
+}
+
+void MainWindow::installUpdateNow()
+{
+    if (m_updTimer)
+        m_updTimer->stop();
+    if (!m_autoUpd || m_autoUpd->readyFile().isEmpty())
+        return;
+    if (isConverting() || isDownloading()) {   // "agora" a meio de trabalho: espera
+        m_updCountdown = 0;
+        m_updTimer->start();
+        return;
+    }
+    setVersionState(QStringLiteral("<span style='color:%1'><b>⬆ a instalar v%2…</b></span>")
+                        .arg(QLatin1String(kAccent), m_updVersion));
+    QString err;
+    if (!m_autoUpd->launchInstaller(&err)) {
+        m_log->appendPlainText(QStringLiteral("! Atualização: %1").arg(err));
+        setVersionState(QStringLiteral("<span style='color:%1'>%2</span>&nbsp;&nbsp;"
+                                       "<a href='installnow' style='color:%3;text-decoration:none;'>"
+                                       "tentar de novo</a>")
+                            .arg(QLatin1String(kWarn), err.toHtmlEscaped(), QLatin1String(kAccent)));
+        return;
+    }
+    if (qEnvironmentVariableIsSet("SMARTENCODER_UPDATE_DRYRUN")) {
+        setVersionState(QStringLiteral("<span style='color:%1'>dry-run: instalador pronto</span>")
+                            .arg(QLatin1String(kOk)));
+        return;
+    }
+    // O instalador fecha o que restar, instala e volta a abrir o Smart Encoder.
+    QTimer::singleShot(300, qApp, &QApplication::quit);
 }
 
 void MainWindow::onCodecChanged()

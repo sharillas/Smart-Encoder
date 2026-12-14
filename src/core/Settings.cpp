@@ -89,3 +89,6 @@ void Settings::setSidebarVisible(bool v) { m_s.setValue("sidebarVisible", v); }
 
 int Settings::sidebarWidth() const { return m_s.value("sidebarWidth", 400).toInt(); }
 void Settings::setSidebarWidth(int v) { m_s.setValue("sidebarWidth", v); }
+
+bool Settings::autoUpdate() const { return m_s.value("autoUpdate", true).toBool(); }
+void Settings::setAutoUpdate(bool v) { m_s.setValue("autoUpdate", v); }

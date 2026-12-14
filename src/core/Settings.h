@@ -80,6 +80,9 @@ public:
     int sidebarWidth() const;               // largura da barra lateral (px)
     void setSidebarWidth(int v);
 
+    bool autoUpdate() const;                // descarregar e instalar novas versoes sozinho
+    void setAutoUpdate(bool v);
+
 private:
     Settings();
     std::unique_ptr<QSettings> m_ptr;   // registo, ou .ini se SMARTENCODER_SETTINGS

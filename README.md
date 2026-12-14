@@ -93,8 +93,12 @@ Ambas trazem o **FFmpeg**, o **yt-dlp** e o **vtracer** já embutidos. Para a ex
 **NotchLC nativa** o codec oficial da Notch tem de estar no sistema; sem ele, a app faz
 fallback para ProRes 422 HQ.
 
-A app **verifica automaticamente** se há versão mais recente no GitHub (quando há internet)
-e mostra um aviso discreto no cabeçalho com o link para descarregar.
+**Atualização automática:** ao arrancar (com internet) a app verifica se há versão mais
+recente no GitHub. Se houver, **descarrega o instalador em segundo plano**, confirma o
+tamanho e o **SHA-256** publicados pelo GitHub e, quando não houver nenhuma conversão ou
+download a decorrer, mostra *"a instalar vX em 10 s · agora · adiar"*: fecha-se, instala
+(o Windows pede confirmação de administrador) e **abre de novo já atualizada**. Na versão
+portátil a nova versão é descarregada para junto da pasta da app.
 
 ## Utilização
 

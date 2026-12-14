@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(SmartEncoder VERSION 2.20.2 LANGUAGES CXX)
+project(SmartEncoder VERSION 2.20.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -33,6 +33,7 @@ set(SE_SOURCES
     src/core/SysMonitor.cpp
     src/core/Queue.cpp
     src/core/UpdateChecker.cpp
+    src/core/AutoUpdater.cpp
     src/ui/ProgressDelegate.cpp
     src/ui/CollapsibleSection.cpp
     src/core/FrameGrabber.cpp
@@ -60,6 +61,7 @@ set(SE_HEADERS
     src/core/SysMonitor.h
     src/core/Queue.h
     src/core/UpdateChecker.h
+    src/core/AutoUpdater.h
     src/ui/ProgressDelegate.h
     src/ui/CollapsibleSection.h
     src/core/EditList.h
@@ -77,7 +79,7 @@ target_link_libraries(SmartEncoder PRIVATE Qt6::Widgets Qt6::Network)
 target_compile_definitions(SmartEncoder PRIVATE SE_VERSION="${PROJECT_VERSION}")
 
 if(WIN32)
-    target_link_libraries(SmartEncoder PRIVATE dwmapi pdh)
+    target_link_libraries(SmartEncoder PRIVATE dwmapi pdh shell32)
 endif()
 
 set_target_properties(SmartEncoder PROPERTIES
