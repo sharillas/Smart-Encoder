@@ -29,7 +29,20 @@ void Downloader::start(const QStringList &urls, const QString &outDir, const QSt
     QDir().mkpath(outDir);
 
     QStringList args;
-    args << "--no-playlist" << "--newline" << "--no-warnings" << "--restrict-filenames";
+    // Sem --no-warnings: as mensagens de "Retrying" do yt-dlp sao avisos e queremos
+    // mostra-las (o aviso repetitivo do runtime JS e filtrado em onStdout).
+    args << "--no-playlist" << "--newline" << "--restrict-filenames";
+    // Resiliencia: o YouTube corta/expira links temporarios a meio (403/429, timeouts).
+    // Repetir com espera crescente em vez de abortar; fragmentos em paralelo quando
+    // o formato e fragmentado (HLS/DASH).
+    args << "--retries" << "15" << "--fragment-retries" << "15"
+         << "--retry-sleep" << "http:exp=1:20" << "--retry-sleep" << "fragment:exp=1:20"
+         << "--socket-timeout" << "30" << "--concurrent-fragments" << "4";
+    // Runtime de JavaScript (o YouTube exige-o para resolver o desafio dos links;
+    // sem ele pode limitar a velocidade ou dar 403). Usado se estiver junto ao yt-dlp.
+    const QString deno = QFileInfo(yt).absolutePath() + QStringLiteral("/deno.exe");
+    if (QFileInfo::exists(deno))
+        args << "--js-runtimes" << ("deno:" + QDir::toNativeSeparators(deno));
     const QString ffdir = Tools::ffmpegDir();
     if (!ffdir.isEmpty())
         args << "--ffmpeg-location" << QDir::toNativeSeparators(ffdir);
@@ -61,6 +74,7 @@ void Downloader::start(const QStringList &urls, const QString &outDir, const QSt
     m_lastPct = 0.0;
     m_lastLogged = -1;
     m_merging = false;
+    m_hint403 = m_hint429 = false;
     args << urls;
 
     if (m_proc) {
@@ -155,6 +169,24 @@ void Downloader::onStdout()
                 m_outputs << n;
                 emit log(QStringLiteral("   OK: ") + QFileInfo(line).fileName());
             }
+            continue;
+        }
+        // Aviso do yt-dlp sobre o runtime JS: repetido a cada video, sem acao possivel aqui.
+        if (line.contains(QLatin1String("JavaScript runtime"))
+            || line.contains(QLatin1String("yt-dlp/wiki/EJS")))
+            continue;
+        // Erros temporarios do YouTube: explicar em vez de so mostrar o codigo.
+        if (line.contains(QLatin1String("HTTP Error 403")) && !m_hint403) {
+            m_hint403 = true;
+            emit log(QStringLiteral("   ! O YouTube recusou o link temporário (403). O yt-dlp "
+                                    "volta a pedir automaticamente; se persistir, tenta outra "
+                                    "resolução ou mais tarde."));
+        } else if (line.contains(QLatin1String("HTTP Error 429")) && !m_hint429) {
+            m_hint429 = true;
+            emit log(QStringLiteral("   ! Demasiados pedidos ao YouTube (429): está a limitar "
+                                    "esta ligação. Espera uns minutos e tenta de novo."));
+        } else if (line.contains(QLatin1String("Retrying"), Qt::CaseInsensitive)) {
+            emit log(QStringLiteral("   … ligação interrompida, a tentar de novo"));
             continue;
         }
         if (line.startsWith(QLatin1String(">> "))) {

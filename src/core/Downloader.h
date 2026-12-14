@@ -39,4 +39,5 @@ private:
     double m_lastPct = 0.0;
     int m_lastLogged = -1;
     bool m_merging = false;
+    bool m_hint403 = false, m_hint429 = false;   // explicacao mostrada uma vez
 };
