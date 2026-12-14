@@ -35,7 +35,8 @@ int main(int argc, char *argv[])
     // --edit <in:out[:a-b,c-d...]>: aplica uma edicao a todos os itens (testes).
     QStringList files;
     bool run = false, quitWhenDone = false;
-    QString snapshot, tab, edit, download, dllog, play, playshot;
+    QString snapshot, tab, edit, download, dllog, play, playshot, winSize;
+    int snapDelay = 4500;
     const QStringList args = app.arguments();
     for (int i = 1; i < args.size(); ++i) {
         if (args.at(i) == QStringLiteral("--run"))
@@ -56,6 +57,10 @@ int main(int argc, char *argv[])
             play = args.at(++i);
         else if (args.at(i) == QStringLiteral("--playshot") && i + 1 < args.size())
             playshot = args.at(++i);
+        else if (args.at(i) == QStringLiteral("--size") && i + 1 < args.size())
+            winSize = args.at(++i);   // ex.: 1440x900 (capturas)
+        else if (args.at(i) == QStringLiteral("--snapdelay") && i + 1 < args.size())
+            snapDelay = args.at(++i).toInt();
         else
             files << args.at(i);
     }
@@ -66,6 +71,11 @@ int main(int argc, char *argv[])
                           || !edit.isEmpty();
     if (testMode && !qEnvironmentVariableIsSet("SMARTENCODER_UPDATE_DRYRUN"))
         window.setAutoUpdateEnabled(false);
+    if (!winSize.isEmpty()) {
+        const QStringList wh = winSize.split(QLatin1Char('x'));
+        if (wh.size() == 2)
+            window.resize(wh.at(0).toInt(), wh.at(1).toInt());
+    }
     window.show();
 
     if (!files.isEmpty())
@@ -123,7 +133,7 @@ int main(int argc, char *argv[])
         });
     }
     if (!snapshot.isEmpty())
-        QTimer::singleShot(4500, &window, [&window, snapshot] {
+        QTimer::singleShot(snapDelay, &window, [&window, snapshot] {
             window.grab().save(snapshot);
             QApplication::quit();
         });

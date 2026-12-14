@@ -380,6 +380,11 @@ void PlayerTab::screenshotTo(const QString &png)
     command({"screenshot-to-file", png.toUtf8(), "window"});
 }
 
+QRect PlayerTab::videoRectIn(QWidget *top) const
+{
+    return QRect(m_surface->mapTo(top, QPoint(0, 0)), m_surface->size());
+}
+
 QString PlayerTab::statusText() const
 {
     if (!m_api)

@@ -33,6 +33,7 @@ public:
     // Testes: grava o que o mpv esta a desenhar (so o video, nao o ecra) e o estado.
     void screenshotTo(const QString &png);
     QString statusText() const;
+    QRect videoRectIn(QWidget *top) const;   // area do video em coordenadas de 'top'
 
 protected:
     void showEvent(QShowEvent *e) override;

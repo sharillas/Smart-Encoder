@@ -232,6 +232,8 @@ EditorTab::EditorTab(Queue *queue, QWidget *parent) : QWidget(parent), m_queue(q
             return;
         m_edit = m_queue->jobAt(r).edit;   // edicao alterada por fora (ex.: --edit)
         m_timeline->setEdit(m_edit);
+        if (m_pos <= 1e-6 && m_edit.in > 0)
+            seek(m_edit.in);               // ainda no inicio: mostra o ponto de entrada
         updateLabels();
     });
 

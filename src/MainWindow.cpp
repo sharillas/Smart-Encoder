@@ -302,9 +302,9 @@ QWidget *MainWindow::buildDownloadTab()
     m_dlFormatCombo->addItem(QStringLiteral("Só áudio (.wav)"), "audio");
     m_dlFormatCombo->addItem(QStringLiteral("Só vídeo"), "video");
     row->addWidget(m_dlFormatCombo, 1);
-    row->addWidget(new QLabel(QStringLiteral("Resolucao")));
+    row->addWidget(new QLabel(QStringLiteral("Resolução")));
     m_dlResCombo = new QComboBox;
-    m_dlResCombo->addItem(QStringLiteral("Maxima"), "max");
+    m_dlResCombo->addItem(QStringLiteral("Máxima"), "max");
     m_dlResCombo->addItem(QStringLiteral("2160p (4K)"), "2160");
     m_dlResCombo->addItem(QStringLiteral("1440p"), "1440");
     m_dlResCombo->addItem(QStringLiteral("1080p"), "1080");
@@ -340,7 +340,7 @@ QWidget *MainWindow::buildDownloadTab()
 
     auto *hint = new QLabel(QStringLiteral(
         "Os ficheiros descarregados são adicionados automaticamente à fila de conversão. "
-        "Usa apenas para conteudo a que tens direito, respeitando os termos de cada plataforma."));
+        "Usa apenas para conteúdo a que tens direito, respeitando os termos de cada plataforma."));
     hint->setProperty("role", "dim");
     hint->setWordWrap(true);
     lay->addWidget(hint);
@@ -1253,6 +1253,14 @@ void MainWindow::playFile(const QString &path)
 void MainWindow::playerScreenshot(const QString &png)
 {
     m_player->screenshotTo(png);
+    // Captura da janela + area do video (o mpv desenha na GPU e nao aparece no grab):
+    // permite compor a imagem final com o frame real do mpv (documentacao/site).
+    grab().save(png + QStringLiteral(".window.png"));
+    const QRect r = m_player->videoRectIn(this);
+    QFile f(png + QStringLiteral(".rect.txt"));
+    if (f.open(QIODevice::WriteOnly | QIODevice::Text))
+        f.write(QStringLiteral("%1 %2 %3 %4 %5").arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height())
+                    .arg(devicePixelRatioF()).toUtf8());
 }
 
 QString MainWindow::playerStatus() const
