@@ -82,11 +82,11 @@ opções via fila de conversão.
 
 Duas opções nas **Releases**:
 
-- **Instalador** — `SmartEncoder-Setup-2.11.0.exe`: instala em *Program Files*, cria atalhos
+- **Instalador** — `SmartEncoder-Setup-2.20.3.exe`: instala em *Program Files*, cria atalhos
   no Menu Iniciar (e opcionalmente no Ambiente de Trabalho), traz desinstalador e, como
   componente opcional, o **codec NotchLC** (plugin QuickTime/AVI da Notch) para a exportação
   NotchLC nativa.
-- **Portátil** — `SmartEncoder-v2.11.0-portable.exe`: um `.exe` auto-extraível; corre,
+- **Portátil** — `SmartEncoder-v2.20.3-portable.exe`: um `.exe` auto-extraível; corre,
   extrai a pasta **SmartEncoder** e abres o **`SmartEncoder.exe`**. Não instala nada.
 
 Ambas trazem o **FFmpeg**, o **yt-dlp** e o **vtracer** já embutidos. Para a exportação
@@ -211,7 +211,7 @@ scripts\build.cmd
 :: Deploy autónomo (exe + DLLs do Qt + FFmpeg) -> dist\SmartEncoder
 scripts\deploy.cmd
 
-:: Instalador (Inno Setup) -> installer_output\SmartEncoder-Setup-2.11.0.exe
+:: Instalador (Inno Setup) -> installer_output\SmartEncoder-Setup-2.20.3.exe
 ISCC.exe installer.iss
 
 :: Rede de seguranca de cor (verifica que nenhum codec troca canais R/G/B)
